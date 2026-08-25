@@ -96,7 +96,7 @@ function SummaryStat({
   return (
     <div
       className={cn(
-        "relative overflow-hidden flex items-center gap-3 rounded-3xl p-4 backdrop-blur-xl transition-all shadow-[0_8px_24px_-4px_rgba(0,0,0,0.5)]",
+        "relative overflow-hidden flex items-center gap-2 sm:gap-3 rounded-3xl p-3 sm:p-4 backdrop-blur-xl transition-all shadow-[0_8px_24px_-4px_rgba(0,0,0,0.5)]",
         isIncome
           ? "border border-primary/30 bg-gradient-to-br from-primary/20 via-emerald-950/40 to-[#0c140d]"
           : "border border-rose-500/25 bg-gradient-to-br from-rose-950/40 via-rose-950/30 to-[#140c0d]"
@@ -104,28 +104,28 @@ function SummaryStat({
     >
       <span
         className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border backdrop-blur-md shadow-sm",
+          "flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-2xl border backdrop-blur-md shadow-sm",
           isIncome
             ? "border-primary/30 bg-primary/20 text-primary"
             : "border-rose-500/30 bg-rose-500/20 text-rose-400"
         )}
       >
         {isIncome ? (
-          <ArrowDownLeft className="h-5 w-5" strokeWidth={2.4} />
+          <ArrowDownLeft className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
         ) : (
-          <ArrowUpRight className="h-5 w-5" strokeWidth={2.4} />
+          <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
         )}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-hidden">
         <p
           className={cn(
-            "text-[11px] font-medium leading-none mb-1",
+            "text-[10px] sm:text-[11px] font-medium leading-none mb-1",
             isIncome ? "text-primary/90" : "text-rose-400/80"
           )}
         >
           {label}
         </p>
-        <p className="truncate text-base font-bold text-white tabular-nums sm:text-lg">
+        <p className="text-[13px] sm:text-base font-bold text-white tabular-nums tracking-tight whitespace-nowrap overflow-x-auto scrollbar-none">
           {formatIDR(value)}
         </p>
       </div>

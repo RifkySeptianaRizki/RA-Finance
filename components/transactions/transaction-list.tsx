@@ -75,8 +75,8 @@ function TransactionRow({
         <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
       </div>
 
-      <div className="text-right">
-        <p className={cn("font-bold tabular-nums", style.amount)}>
+      <div className="text-right shrink-0">
+        <p className={cn("font-bold tabular-nums text-xs sm:text-sm whitespace-nowrap", style.amount)}>
           {sign}
           {formatIDR(tx.amount)}
         </p>
