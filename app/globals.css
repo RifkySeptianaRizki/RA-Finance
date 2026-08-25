@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * M-Finance design tokens — dark-mode first.
+ * Base background is #121212, accent is the GoPay-style lime #C2F13C.
+ * Colors are stored as HSL channels so Tailwind can apply opacity modifiers.
+ */
+@layer base {
+  :root,
+  .dark {
+    --background: 0 0% 7%; /* #121212 */
+    --foreground: 0 0% 98%;
+
+    --card: 0 0% 10%; /* #1a1a1a */
+    --card-foreground: 0 0% 98%;
+
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 98%;
+
+    /* Lime green accent #C2F13C */
+    --primary: 76 87% 59%;
+    --primary-foreground: 0 0% 7%;
+
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 64%;
+
+    --accent: 0 0% 15%;
+    --accent-foreground: 0 0% 98%;
+
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 0 0% 16%;
+    --input: 0 0% 16%;
+    --ring: 76 87% 59%;
+
+    --radius: 1rem;
+
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Hide scrollbars globally across ALL elements while retaining scrolling functionality */
+  *, *::before, *::after {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+  *::-webkit-scrollbar {
+    display: none !important; /* Chrome, Safari, Opera */
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    /* Prevent horizontal scroll from full-bleed gradient cards */
+    overflow-x: hidden;
+  }
+
+  /* Numbers/currency read better with tabular figures */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  /* Subtle dark gradient used on the balance hero card */
+  .bg-balance-gradient {
+    background-image: radial-gradient(
+        120% 120% at 0% 0%,
+        rgba(194, 241, 60, 0.16) 0%,
+        rgba(194, 241, 60, 0) 45%
+      ),
+      linear-gradient(150deg, #1b2b1a 0%, #14261f 30%, #101614 70%, #0c0c0c 100%);
+  }
+
+  /* Completely hidden scrollbars for containers */
+  .scrollbar-thin,
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-thin::-webkit-scrollbar,
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  @media (min-width: 768px) {
+    .dynamic-sidebar-padding {
+      padding-left: var(--sidebar-w, 68px);
+    }
+  }
+}
