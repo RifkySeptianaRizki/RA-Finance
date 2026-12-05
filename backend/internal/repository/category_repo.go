@@ -1,0 +1,117 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ra-finance-backend/internal/model"
+)
+
+type CategoryRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewCategoryRepository(pool *pgxpool.Pool) *CategoryRepository {
+	return &CategoryRepository{pool: pool}
+}
+
+func (r *CategoryRepository) List(ctx context.Context, userID string) ([]model.Category, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	const query = `
+		SELECT id::text, user_id::text, name, type, icon_name, created_at
+		FROM public.categories
+		WHERE user_id = $1::uuid
+		ORDER BY type ASC, name ASC
+	`
+
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list categories: %w", err)
+	}
+	defer rows.Close()
+
+	categories := make([]model.Category, 0)
+	for rows.Next() {
+		var c model.Category
+		if err := rows.Scan(&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan category: %w", err)
+		}
+		categories = append(categories, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate categories: %w", err)
+	}
+
+	return categories, nil
+}
+
+func (r *CategoryRepository) Create(ctx context.Context, userID string, input model.CategoryInput) (model.Category, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	const query = `
+		INSERT INTO public.categories (user_id, name, type, icon_name)
+		VALUES ($1::uuid, $2, $3, $4)
+		RETURNING id::text, user_id::text, name, type, icon_name, created_at
+	`
+
+	var c model.Category
+	err := r.pool.QueryRow(ctx, query, userID, input.Name, string(input.Type), input.IconName).Scan(
+		&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt,
+	)
+	if err != nil {
+		return model.Category{}, fmt.Errorf("create category: %w", err)
+	}
+	return c, nil
+}
+
+func (r *CategoryRepository) Update(ctx context.Context, userID, id string, input model.CategoryInput) (model.Category, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	const query = `
+		UPDATE public.categories
+		SET name = $3,
+		    type = $4,
+		    icon_name = $5
+		WHERE id = $1::uuid AND user_id = $2::uuid
+		RETURNING id::text, user_id::text, name, type, icon_name, created_at
+	`
+
+	var c model.Category
+	err := r.pool.QueryRow(ctx, query, id, userID, input.Name, string(input.Type), input.IconName).Scan(
+		&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Category{}, ErrNotFound
+		}
+		return model.Category{}, fmt.Errorf("update category: %w", err)
+	}
+	return c, nil
+}
+
+func (r *CategoryRepository) Delete(ctx context.Context, userID, id string) error {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	tag, err := r.pool.Exec(ctx, `DELETE FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid`, id, userID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrCategoryInUse
+		}
+		return fmt.Errorf("delete category: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

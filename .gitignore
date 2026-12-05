@@ -1,15 +1,14 @@
 # dependencies
-/node_modules
+node_modules/
+frontend/node_modules/
 /.pnp
 .pnp.js
 
-# next.js
-/.next/
-/out/
-next-env.d.ts
-
-# production
+# build outputs
+frontend/dist/
+backend/bin/
 /build
+/out/
 
 # misc
 .DS_Store
@@ -23,12 +22,9 @@ yarn-error.log*
 # local env files (never commit real keys)
 .env
 .env*.local
-
-# vercel
-.vercel
+backend/.env
+frontend/.env
+frontend/.env*.local
 
 # typescript
 *.tsbuildinfo
-
-# archived create-next-app scaffold (safe to delete)
-/_archive-scaffold

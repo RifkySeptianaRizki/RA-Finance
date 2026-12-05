@@ -1,1 +1,1 @@
-ALTER TABLE accounts ADD COLUMN account_number text;
+ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS account_number text;

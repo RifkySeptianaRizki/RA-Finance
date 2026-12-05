@@ -1,0 +1,648 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ra-finance-backend/internal/model"
+)
+
+type TransactionRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewTransactionRepository(pool *pgxpool.Pool) *TransactionRepository {
+	return &TransactionRepository{pool: pool}
+}
+
+func (r *TransactionRepository) List(
+	ctx context.Context,
+	userID string,
+	filter model.TransactionFilter,
+	monthStart, nextMonthStart string,
+) ([]model.TransactionWithRelations, int, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	conditions := []string{"t.user_id = $1::uuid"}
+	args := []interface{}{userID}
+	argIdx := 2
+
+	if monthStart != "" && nextMonthStart != "" {
+		conditions = append(conditions, fmt.Sprintf("t.date >= $%d::date AND t.date < $%d::date", argIdx, argIdx+1))
+		args = append(args, monthStart, nextMonthStart)
+		argIdx += 2
+	}
+
+	if filter.AccountID != "" {
+		conditions = append(conditions, fmt.Sprintf("(t.account_id = $%d::uuid OR t.to_account_id = $%d::uuid)", argIdx, argIdx))
+		args = append(args, filter.AccountID)
+		argIdx++
+	}
+
+	if filter.CategoryID != "" {
+		conditions = append(conditions, fmt.Sprintf("t.category_id = $%d::uuid", argIdx))
+		args = append(args, filter.CategoryID)
+		argIdx++
+	}
+
+	if filter.Type != "" {
+		conditions = append(conditions, fmt.Sprintf("t.type = $%d", argIdx))
+		args = append(args, filter.Type)
+		argIdx++
+	}
+
+	if filter.Search != "" {
+		searchPattern := "%" + filter.Search + "%"
+		conditions = append(conditions, fmt.Sprintf(
+			"(COALESCE(t.note, '') ILIKE $%d OR COALESCE(c.name, '') ILIKE $%d OR COALESCE(a.name, '') ILIKE $%d OR COALESCE(ta.name, '') ILIKE $%d)",
+			argIdx, argIdx, argIdx, argIdx,
+		))
+		args = append(args, searchPattern)
+		argIdx++
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	limitClause := ""
+	if filter.Limit > 0 {
+		limitClause = fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+		args = append(args, filter.Limit, filter.Offset)
+	}
+
+	query := fmt.Sprintf(`
+		SELECT
+			t.id::text,
+			t.user_id::text,
+			t.account_id::text,
+			t.to_account_id::text,
+			t.category_id::text,
+			t.amount::double precision,
+			t.type,
+			t.date::text,
+			t.note,
+			t.created_at,
+			c.id::text,
+			c.name,
+			c.icon_name,
+			c.type,
+			a.id::text,
+			a.name,
+			a.icon_name,
+			a.color,
+			ta.id::text,
+			ta.name,
+			COUNT(*) OVER()::int AS total_count
+		FROM public.transactions t
+		LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
+		LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
+		LEFT JOIN public.accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
+		WHERE %s
+		ORDER BY t.date DESC, t.created_at DESC%s
+	`, whereClause, limitClause)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list transactions: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]model.TransactionWithRelations, 0)
+	total := 0
+	for rows.Next() {
+		item, rowTotal, err := scanTransactionWithRelations(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		total = rowTotal
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate transactions: %w", err)
+	}
+
+	return items, total, nil
+}
+
+// Create inserts a transaction atomically after verifying ownership of referenced accounts & category
+// and locking affected account rows to guarantee balances never drop below zero.
+// Balance updates are intentionally NOT executed in Go because PostgreSQL trigger `trg_transaction_balance` handles them.
+func (r *TransactionRepository) Create(ctx context.Context, userID string, input model.TransactionInput) (model.TransactionWithRelations, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return model.TransactionWithRelations{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := verifyTransactionReferences(ctx, tx, userID, input); err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	nextEff := TxBalanceEffect{
+		Type:        input.Type,
+		AccountID:   input.AccountID,
+		ToAccountID: input.ToAccountID,
+		Amount:      input.Amount,
+	}
+	deltas := ComputeBalanceDeltasCents(nil, &nextEff)
+	if err := lockAndCheckAccountBalances(ctx, tx, userID, deltas); err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	const insertQuery = `
+		INSERT INTO public.transactions (user_id, account_id, to_account_id, category_id, amount, type, date, note)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::date, $8)
+		RETURNING id::text
+	`
+
+	var createdID string
+	if err := tx.QueryRow(
+		ctx,
+		insertQuery,
+		userID,
+		input.AccountID,
+		input.ToAccountID,
+		input.CategoryID,
+		input.Amount,
+		string(input.Type),
+		input.Date,
+		input.Note,
+	).Scan(&createdID); err != nil {
+		return model.TransactionWithRelations{}, mapBalanceTriggerError(err, "insert transaction")
+	}
+
+	item, err := fetchTransactionByID(ctx, tx, userID, createdID)
+	if err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.TransactionWithRelations{}, fmt.Errorf("commit transaction create: %w", err)
+	}
+	return item, nil
+}
+
+// Update modifies a transaction atomically after verifying ownership, locking affected accounts,
+// and verifying net balance deltas will not make any wallet balance negative.
+// Balance updates are intentionally NOT executed in Go because PostgreSQL trigger `trg_transaction_balance` handles them.
+func (r *TransactionRepository) Update(ctx context.Context, userID, id string, input model.TransactionInput) (model.TransactionWithRelations, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return model.TransactionWithRelations{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var (
+		oldTypeStr string
+		oldEff     TxBalanceEffect
+	)
+	err = tx.QueryRow(
+		ctx,
+		`SELECT type, account_id::text, to_account_id::text, amount::double precision
+		 FROM public.transactions
+		 WHERE id = $1::uuid AND user_id = $2::uuid
+		 FOR UPDATE`,
+		id,
+		userID,
+	).Scan(&oldTypeStr, &oldEff.AccountID, &oldEff.ToAccountID, &oldEff.Amount)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.TransactionWithRelations{}, ErrNotFound
+		}
+		return model.TransactionWithRelations{}, fmt.Errorf("lock existing transaction: %w", err)
+	}
+	oldEff.Type = model.TransactionType(oldTypeStr)
+
+	if err := verifyTransactionReferences(ctx, tx, userID, input); err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	newEff := TxBalanceEffect{
+		Type:        input.Type,
+		AccountID:   input.AccountID,
+		ToAccountID: input.ToAccountID,
+		Amount:      input.Amount,
+	}
+	deltas := ComputeBalanceDeltasCents(&oldEff, &newEff)
+	if err := lockAndCheckAccountBalances(ctx, tx, userID, deltas); err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	const updateQuery = `
+		UPDATE public.transactions
+		SET type = $3,
+		    amount = $4,
+		    account_id = $5::uuid,
+		    to_account_id = $6::uuid,
+		    category_id = $7::uuid,
+		    date = $8::date,
+		    note = $9
+		WHERE id = $1::uuid AND user_id = $2::uuid
+	`
+
+	tag, err := tx.Exec(
+		ctx,
+		updateQuery,
+		id,
+		userID,
+		string(input.Type),
+		input.Amount,
+		input.AccountID,
+		input.ToAccountID,
+		input.CategoryID,
+		input.Date,
+		input.Note,
+	)
+	if err != nil {
+		return model.TransactionWithRelations{}, mapBalanceTriggerError(err, "update transaction")
+	}
+	if tag.RowsAffected() == 0 {
+		return model.TransactionWithRelations{}, ErrNotFound
+	}
+
+	item, err := fetchTransactionByID(ctx, tx, userID, id)
+	if err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.TransactionWithRelations{}, fmt.Errorf("commit transaction update: %w", err)
+	}
+	return item, nil
+}
+
+// Delete removes a user's transaction atomically after ensuring reversing it won't leave any wallet negative.
+// PostgreSQL trigger `trg_transaction_balance` reverses the balance effect.
+func (r *TransactionRepository) Delete(ctx context.Context, userID, id string) error {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var (
+		oldTypeStr string
+		oldEff     TxBalanceEffect
+	)
+	err = tx.QueryRow(
+		ctx,
+		`SELECT type, account_id::text, to_account_id::text, amount::double precision
+		 FROM public.transactions
+		 WHERE id = $1::uuid AND user_id = $2::uuid
+		 FOR UPDATE`,
+		id,
+		userID,
+	).Scan(&oldTypeStr, &oldEff.AccountID, &oldEff.ToAccountID, &oldEff.Amount)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("lock transaction for delete: %w", err)
+	}
+	oldEff.Type = model.TransactionType(oldTypeStr)
+
+	deltas := ComputeBalanceDeltasCents(&oldEff, nil)
+	if err := lockAndCheckAccountBalances(ctx, tx, userID, deltas); err != nil {
+		return err
+	}
+
+	tag, err := tx.Exec(ctx, `DELETE FROM public.transactions WHERE id = $1::uuid AND user_id = $2::uuid`, id, userID)
+	if err != nil {
+		return mapBalanceTriggerError(err, "delete transaction")
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction delete: %w", err)
+	}
+	return nil
+}
+
+// TxBalanceEffect captures only the balance-affecting fields of a transaction.
+type TxBalanceEffect struct {
+	Type        model.TransactionType
+	AccountID   string
+	ToAccountID *string
+	Amount      float64
+}
+
+func moneyToCents(amount float64) int64 {
+	return int64(math.Round(amount * 100))
+}
+
+// ComputeBalanceDeltasCents calculates exact integer-cent balance changes per affected account ID
+// for reversing `prev` (if non-nil) and applying `next` (if non-nil).
+func ComputeBalanceDeltasCents(prev, next *TxBalanceEffect) map[string]int64 {
+	deltas := make(map[string]int64, 2)
+	apply := func(eff *TxBalanceEffect, sign int64) {
+		if eff == nil {
+			return
+		}
+		cents := moneyToCents(eff.Amount) * sign
+		switch eff.Type {
+		case model.TransactionTypeIncome:
+			deltas[eff.AccountID] += cents
+		case model.TransactionTypeExpense:
+			deltas[eff.AccountID] -= cents
+		case model.TransactionTypeTransfer:
+			deltas[eff.AccountID] -= cents
+			if eff.ToAccountID != nil && *eff.ToAccountID != "" {
+				deltas[*eff.ToAccountID] += cents
+			}
+		}
+	}
+	apply(prev, -1)
+	apply(next, 1)
+	return deltas
+}
+
+// ValidateBalanceDeltasCents ensures no account with a negative net delta falls below zero.
+func ValidateBalanceDeltasCents(balancesCents map[string]int64, names map[string]string, deltasCents map[string]int64) error {
+	ids := make([]string, 0, len(deltasCents))
+	for id, d := range deltasCents {
+		if d < 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		cur := balancesCents[id]
+		delta := deltasCents[id]
+		if cur+delta < 0 {
+			name := names[id]
+			if name == "" {
+				name = "tersebut"
+			}
+			return NewValidationError(fmt.Sprintf(
+				"Saldo dompet %s tidak mencukupi (tersedia %s).",
+				name,
+				formatIDRShortFromCents(cur),
+			))
+		}
+	}
+	return nil
+}
+
+func lockAndCheckAccountBalances(ctx context.Context, tx pgx.Tx, userID string, deltasCents map[string]int64) error {
+	ids := make([]string, 0, len(deltasCents))
+	for id, d := range deltasCents {
+		if d < 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	sort.Strings(ids) // deterministic lock ordering prevents deadlocks
+
+	balancesCents := make(map[string]int64, len(ids))
+	names := make(map[string]string, len(ids))
+
+	for _, id := range ids {
+		var (
+			name  string
+			cents int64
+		)
+		err := tx.QueryRow(
+			ctx,
+			`SELECT name, ROUND(balance * 100)::bigint
+			 FROM public.accounts
+			 WHERE id = $1::uuid AND user_id = $2::uuid
+			 FOR UPDATE`,
+			id,
+			userID,
+		).Scan(&name, &cents)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return NewValidationError("Dompet tidak ditemukan.")
+			}
+			return fmt.Errorf("lock account balance: %w", err)
+		}
+		names[id] = name
+		balancesCents[id] = cents
+	}
+
+	return ValidateBalanceDeltasCents(balancesCents, names, deltasCents)
+}
+
+func mapBalanceTriggerError(err error, action string) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "P0001" && pgErr.Message != "" {
+		return NewValidationError(pgErr.Message)
+	}
+	return fmt.Errorf("%s: %w", action, err)
+}
+
+func formatIDRShortFromCents(cents int64) string {
+	rupiah := cents / 100
+	sign := ""
+	if rupiah < 0 {
+		sign = "-"
+		rupiah = -rupiah
+	}
+	s := fmt.Sprintf("%d", rupiah)
+	n := len(s)
+	if n <= 3 {
+		return sign + "Rp" + s
+	}
+	var b strings.Builder
+	b.WriteString(sign)
+	b.WriteString("Rp")
+	rem := n % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+		if n > rem {
+			b.WriteByte('.')
+		}
+	}
+	for i := rem; i < n; i += 3 {
+		if i > rem {
+			b.WriteByte('.')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
+}
+
+func verifyTransactionReferences(ctx context.Context, tx pgx.Tx, userID string, input model.TransactionInput) error {
+	var srcOwned bool
+	if err := tx.QueryRow(
+		ctx,
+		`SELECT EXISTS(SELECT 1 FROM public.accounts WHERE id = $1::uuid AND user_id = $2::uuid)`,
+		input.AccountID,
+		userID,
+	).Scan(&srcOwned); err != nil {
+		return fmt.Errorf("verify source account: %w", err)
+	}
+	if !srcOwned {
+		return NewValidationError("Dompet sumber dana tidak ditemukan.")
+	}
+
+	if input.Type == model.TransactionTypeTransfer {
+		if input.ToAccountID == nil {
+			return NewValidationError("Pilih dompet tujuan.")
+		}
+		var dstOwned bool
+		if err := tx.QueryRow(
+			ctx,
+			`SELECT EXISTS(SELECT 1 FROM public.accounts WHERE id = $1::uuid AND user_id = $2::uuid)`,
+			*input.ToAccountID,
+			userID,
+		).Scan(&dstOwned); err != nil {
+			return fmt.Errorf("verify destination account: %w", err)
+		}
+		if !dstOwned {
+			return NewValidationError("Dompet tujuan tidak ditemukan.")
+		}
+	} else if input.CategoryID != nil {
+		var catType string
+		err := tx.QueryRow(
+			ctx,
+			`SELECT type FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid`,
+			*input.CategoryID,
+			userID,
+		).Scan(&catType)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return NewValidationError("Kategori tidak ditemukan.")
+			}
+			return fmt.Errorf("verify category: %w", err)
+		}
+		if catType != string(input.Type) {
+			return NewValidationError("Kategori tidak sesuai dengan tipe transaksi.")
+		}
+	}
+
+	return nil
+}
+
+func fetchTransactionByID(ctx context.Context, tx pgx.Tx, userID, id string) (model.TransactionWithRelations, error) {
+	const query = `
+		SELECT
+			t.id::text,
+			t.user_id::text,
+			t.account_id::text,
+			t.to_account_id::text,
+			t.category_id::text,
+			t.amount::double precision,
+			t.type,
+			t.date::text,
+			t.note,
+			t.created_at,
+			c.id::text,
+			c.name,
+			c.icon_name,
+			c.type,
+			a.id::text,
+			a.name,
+			a.icon_name,
+			a.color,
+			ta.id::text,
+			ta.name,
+			1::int AS total_count
+		FROM public.transactions t
+		LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
+		LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
+		LEFT JOIN public.accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
+		WHERE t.id = $1::uuid AND t.user_id = $2::uuid
+	`
+
+	rows, err := tx.Query(ctx, query, id, userID)
+	if err != nil {
+		return model.TransactionWithRelations{}, fmt.Errorf("fetch transaction: %w", err)
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return model.TransactionWithRelations{}, fmt.Errorf("fetch transaction rows: %w", err)
+		}
+		return model.TransactionWithRelations{}, ErrNotFound
+	}
+	item, _, err := scanTransactionWithRelations(rows)
+	if err != nil {
+		return model.TransactionWithRelations{}, err
+	}
+	return item, nil
+}
+
+func scanTransactionWithRelations(rows pgx.Rows) (model.TransactionWithRelations, int, error) {
+	var item model.TransactionWithRelations
+	var (
+		catID, catName, catIcon, catType     *string
+		accID, accName, accIcon, accColor    *string
+		toAccID, toAccName                   *string
+		totalCount                           int
+	)
+
+	if err := rows.Scan(
+		&item.ID,
+		&item.UserID,
+		&item.AccountID,
+		&item.ToAccountID,
+		&item.CategoryID,
+		&item.Amount,
+		&item.Type,
+		&item.Date,
+		&item.Note,
+		&item.CreatedAt,
+		&catID,
+		&catName,
+		&catIcon,
+		&catType,
+		&accID,
+		&accName,
+		&accIcon,
+		&accColor,
+		&toAccID,
+		&toAccName,
+		&totalCount,
+	); err != nil {
+		return model.TransactionWithRelations{}, 0, fmt.Errorf("scan transaction: %w", err)
+	}
+
+	if catID != nil && catName != nil && catType != nil {
+		item.Category = &model.TransactionCategoryRel{
+			ID:       *catID,
+			Name:     *catName,
+			IconName: catIcon,
+			Type:     model.CategoryKind(*catType),
+		}
+	}
+	if accID != nil && accName != nil {
+		item.Account = &model.TransactionAccountRel{
+			ID:       *accID,
+			Name:     *accName,
+			IconName: accIcon,
+			Color:    accColor,
+		}
+	}
+	if toAccID != nil && toAccName != nil {
+		item.ToAccount = &model.TransactionToAccountRel{
+			ID:   *toAccID,
+			Name: *toAccName,
+		}
+	}
+
+	return item, totalCount, nil
+}
