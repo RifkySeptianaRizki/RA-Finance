@@ -9,48 +9,21 @@ import (
 	"syscall"
 	"time"
 
-	"ra-finance-backend/internal/config"
-	"ra-finance-backend/internal/database"
-	"ra-finance-backend/internal/handler"
-	"ra-finance-backend/internal/middleware"
-	"ra-finance-backend/internal/repository"
-	"ra-finance-backend/internal/service"
+	"ra-finance-backend/pkg/server"
 )
 
 func main() {
-	cfg, err := config.Load()
-	if err != nil {
-		log.Fatalf("config error: %v", err)
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := database.NewPool(ctx, cfg.DatabaseURL)
+	router, pool, cfg, err := server.New(ctx, server.Options{
+		MaxConns: 15,
+		MinConns: 3,
+	})
 	if err != nil {
-		log.Fatalf("database init error: %v", err)
+		log.Fatalf("%v", err)
 	}
 	defer pool.Close()
-
-	accountRepo := repository.NewAccountRepository(pool)
-	txRepo := repository.NewTransactionRepository(pool)
-	budgetRepo := repository.NewBudgetRepository(pool)
-	categoryRepo := repository.NewCategoryRepository(pool)
-	dashboardRepo := repository.NewDashboardRepository(pool, accountRepo, txRepo, budgetRepo)
-	profileRepo := repository.NewProfileRepository(pool)
-
-	svc := service.NewFinanceService(
-		accountRepo,
-		txRepo,
-		budgetRepo,
-		categoryRepo,
-		dashboardRepo,
-		profileRepo,
-	)
-
-	verifier := middleware.NewVerifier(cfg.SupabaseJWTSecret, cfg.SupabaseJWKSURL)
-	h := handler.NewHandler(svc, pool)
-	router := handler.NewRouter(h, verifier, cfg.AllowedOrigins, cfg.RequestTimeout)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
