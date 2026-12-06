@@ -23,6 +23,8 @@ func NewRouter(
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(middleware.CORS(allowedOrigins))
+	r.Use(middleware.MaxBodyBytes(1 << 20))
+	r.Use(middleware.RateLimit(15, 30))
 	r.Use(chiMiddleware.Compress(5, "application/json", "text/plain"))
 	r.Use(middleware.Timeout(requestTimeout))
 
@@ -39,6 +41,11 @@ func NewRouter(
 		api.Group(func(protected chi.Router) {
 			protected.Use(middleware.NoStore)
 			protected.Use(middleware.RequireAuth(verifier))
+			protected.Use(middleware.MethodRateLimit(
+				[]string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+				2,
+				10,
+			))
 
 			protected.Get("/dashboard", h.GetDashboard)
 

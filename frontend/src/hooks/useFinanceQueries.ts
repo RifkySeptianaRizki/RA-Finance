@@ -185,6 +185,7 @@ export function useCreateTransaction() {
           ? `${tx.account?.name ?? "Dompet"} → ${tx.to_account?.name ?? "Tujuan"}`
           : (tx.category?.name ?? tx.account?.name ?? "Transaksi");
       emitActivityNotification({
+        id: `sync-tx-${tx.id}`,
         title: `${kind} dicatat`,
         message: `${target} · ${formatIDR(tx.amount)}`,
         tone: "success",

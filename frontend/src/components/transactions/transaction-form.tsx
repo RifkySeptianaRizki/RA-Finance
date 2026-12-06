@@ -12,6 +12,7 @@ import {
   useDeleteTransaction,
   useUpdateTransaction,
 } from "@/hooks/useFinanceQueries";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { cn } from "@/lib/utils";
 import { formatIDR, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ export function TransactionForm({
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
   const deleteMutation = useDeleteTransaction();
+  const submitGuard = useSubmitGuard();
   const pending =
     createMutation.isPending ||
     updateMutation.isPending ||
@@ -129,47 +131,72 @@ export function TransactionForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!submitGuard.canAttempt()) return;
     if (!accountId) {
-      toast.error("Pilih sumber dana.");
+      submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+      toast.warning("Data Belum Lengkap", {
+        ...submitGuard.toastProps("tx-form-toast"),
+        description: "Pilih sumber dana terlebih dahulu.",
+      });
       return;
     }
     if (!amount || amount <= 0) {
-      toast.error("Nominal harus lebih dari 0.");
+      submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+      toast.warning("Nominal Tidak Valid", {
+        ...submitGuard.toastProps("tx-form-toast"),
+        description: "Nominal harus lebih dari Rp0.",
+      });
       return;
     }
     if (!date) {
-      toast.error("Tanggal wajib diisi.");
+      submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+      toast.warning("Tanggal Wajib Diisi", {
+        ...submitGuard.toastProps("tx-form-toast"),
+        description: "Pilih tanggal transaksi terlebih dahulu.",
+      });
       return;
     }
     if (type === "transfer") {
       if (!toAccountId) {
-        toast.error("Pilih dompet tujuan.");
+        submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+        toast.warning("Data Belum Lengkap", {
+          ...submitGuard.toastProps("tx-form-toast"),
+          description: "Pilih dompet tujuan transfer.",
+        });
         return;
       }
       if (toAccountId === accountId) {
-        toast.error("Dompet tujuan harus berbeda.");
+        submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+        toast.warning("Dompet Tujuan Sama", {
+          ...submitGuard.toastProps("tx-form-toast"),
+          description: "Pilih dompet tujuan yang berbeda.",
+        });
         return;
       }
     }
     if (requiresBalanceCheck && selectedAccount) {
       if (availableBalance <= 0) {
+        submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
         toast.error(
           availableBalance < 0
-            ? `Saldo dompet ${selectedAccount.name} negatif (${formatIDR(availableBalance)}).`
-            : `Saldo dompet ${selectedAccount.name} kosong (Rp0).`,
+            ? "Saldo Dompet Negatif"
+            : "Saldo Dompet Kosong",
           {
-            description: "Tambahkan pemasukan atau pilih dompet lain.",
+            ...submitGuard.toastProps("tx-form-toast"),
+            description:
+              availableBalance < 0
+                ? `Saldo ${selectedAccount.name} minus (${formatIDR(availableBalance)}).`
+                : `Saldo ${selectedAccount.name} Rp0. Pilih dompet lain atau isi saldo.`,
           },
         );
         return;
       }
       if (amount > availableBalance) {
-        toast.error(
-          `Saldo dompet ${selectedAccount.name} tidak mencukupi.`,
-          {
-            description: `Tersedia ${formatIDR(availableBalance)}.`,
-          },
-        );
+        submitGuard.lockFor(submitGuard.toastProps("tx-form-toast").duration);
+        toast.error("Saldo Tidak Cukup", {
+          ...submitGuard.toastProps("tx-form-toast"),
+          description: `Tersedia di ${selectedAccount.name}: ${formatIDR(availableBalance)}.`,
+        });
         return;
       }
     }
@@ -184,32 +211,62 @@ export function TransactionForm({
       note,
     };
 
-    try {
-      if (editing && initial) {
-        await updateMutation.mutateAsync({ id: initial.id, input });
-      } else {
-        await createMutation.mutateAsync(input);
+    await submitGuard.run(async () => {
+      try {
+        if (editing && initial) {
+          await updateMutation.mutateAsync({ id: initial.id, input });
+        } else {
+          await createMutation.mutateAsync(input);
+        }
+        const sourceName = selectedAccount?.name ?? "dompet";
+        const destName =
+          accounts.find((a) => a.id === toAccountId)?.name ?? "tujuan";
+        const description =
+          type === "transfer"
+            ? `Transfer ${formatIDR(amount)}: ${sourceName} → ${destName}.`
+            : type === "income"
+              ? `Masuk ${formatIDR(amount)} ke ${sourceName}.`
+              : `Keluar ${formatIDR(amount)} dari ${sourceName}.`;
+
+        toast.success(
+          editing ? "Transaksi Diperbarui" : "Transaksi Disimpan",
+          { id: "tx-form-toast", description },
+        );
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menyimpan", {
+          ...submitGuard.toastProps("tx-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
       }
-      toast.success(editing ? "Transaksi diperbarui" : "Transaksi ditambahkan");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal menyimpan transaksi.",
-      );
-    }
+    });
   }
 
   async function onDelete() {
-    if (!initial) return;
-    try {
-      await deleteMutation.mutateAsync(initial.id);
-      toast.success("Transaksi dihapus");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal menghapus transaksi.",
-      );
-    }
+    if (!initial || !submitGuard.canAttempt()) return;
+    await submitGuard.run(async () => {
+      try {
+        await deleteMutation.mutateAsync(initial.id);
+        toast.success("Transaksi Dihapus", {
+          id: "tx-form-toast",
+          description: "Catatan dan saldo dompet telah disesuaikan.",
+        });
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menghapus", {
+          ...submitGuard.toastProps("tx-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
+      }
+    });
   }
 
   if (accounts.length === 0) {
@@ -245,7 +302,6 @@ export function TransactionForm({
         <CurrencyInput
           id="amount"
           big
-          autoFocus
           value={amount}
           onValueChange={setAmount}
         />
@@ -267,7 +323,7 @@ export function TransactionForm({
             <SelectContent>
               {accounts.map((a) => (
                 <SelectItem key={a.id} value={a.id}>
-                  <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
                       name={a.icon_name}
                       className="h-4 w-4 shrink-0"
@@ -276,7 +332,7 @@ export function TransactionForm({
                     <span className="truncate">{a.name}</span>
                     <span
                       className={cn(
-                        "text-xs tabular-nums",
+                        "shrink-0 text-xs tabular-nums",
                         a.balance <= 0
                           ? "text-rose-400"
                           : "text-muted-foreground",
@@ -321,13 +377,23 @@ export function TransactionForm({
                   .filter((a) => a.id !== accountId)
                   .map((a) => (
                     <SelectItem key={a.id} value={a.id}>
-                      <span className="flex items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-2.5">
                         <Icon
                           name={a.icon_name}
-                          className="h-4 w-4"
+                          className="h-4 w-4 shrink-0"
                           style={{ color: a.color ?? undefined }}
                         />
-                        {a.name}
+                        <span className="truncate">{a.name}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 text-xs tabular-nums",
+                            a.balance <= 0
+                              ? "text-rose-400"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          · {formatIDR(a.balance)}
+                        </span>
                       </span>
                     </SelectItem>
                   ))}
@@ -386,16 +452,25 @@ export function TransactionForm({
             variant="outline"
             size="lg"
             onClick={() => void onDelete()}
-            disabled={pending}
+            disabled={pending || submitGuard.locked}
             className="text-destructive hover:bg-destructive/10"
             aria-label="Hapus transaksi"
           >
             <Trash2 className="h-5 w-5" />
           </Button>
         )}
-        <Button type="submit" size="lg" className="flex-1" disabled={pending}>
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={pending || submitGuard.locked}
+        >
           {pending && <Loader2 className="h-5 w-5 animate-spin" />}
-          {editing ? "Simpan perubahan" : "Simpan transaksi"}
+          {submitGuard.cooldownSec > 0
+            ? `Tunggu ${submitGuard.cooldownSec} dtk...`
+            : editing
+              ? "Simpan perubahan"
+              : "Simpan transaksi"}
         </Button>
       </div>
     </form>

@@ -146,15 +146,17 @@ function BudgetRow({
       <div className="mb-2.5 flex items-center gap-3">
         <span
           className={cn(
-            "flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border backdrop-blur-md shadow-sm transition-transform group-hover:scale-110",
-            near
-              ? "border-rose-500/30 bg-rose-500/20 text-rose-400"
-              : "border-white/10 bg-white/10 text-white group-hover:text-primary group-hover:border-primary/30",
+            "flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-transform group-hover:scale-105",
+            over
+              ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
+              : near
+                ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
+                : "border-primary/25 bg-primary/15 text-primary",
           )}
         >
           <Icon
-            name={budget.category?.icon_name ?? "circle-dollar-sign"}
-            className="h-5 w-5"
+            name={budget.category?.icon_name?.trim() || "circle-dollar-sign"}
+            className="h-5 w-5 shrink-0"
           />
         </span>
         <div className="min-w-0 flex-1">

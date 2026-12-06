@@ -65,7 +65,7 @@ function TransactionRow({
           <ArrowLeftRight className={cn("h-5 w-5", style.icon)} />
         ) : (
           <Icon
-            name={tx.category?.icon_name ?? "circle-dollar-sign"}
+            name={tx.category?.icon_name?.trim() || "circle-dollar-sign"}
             className={cn("h-5 w-5", style.icon)}
           />
         )}

@@ -22,6 +22,7 @@ export interface AppNotification {
 }
 
 interface ActivityPayload {
+  id?: string;
   title: string;
   message: string;
   tone?: NotificationTone;
@@ -35,7 +36,9 @@ const pendingActivityBuffer: AppNotification[] = [];
 /** Records an action notification into the Bell Notification Center. */
 export function emitActivityNotification(payload: ActivityPayload): void {
   const entry: AppNotification = {
-    id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id:
+      payload.id ??
+      `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     title: payload.title,
     message: payload.message,
     tone: payload.tone ?? "success",
@@ -95,6 +98,7 @@ export function NotificationProvider({
   const userKey = user?.id ?? "anon";
   const activityKey = `mfinance_notifs_activity_${userKey}`;
   const readKey = `mfinance_notifs_read_${userKey}`;
+  const clearedAtKey = `mfinance_notifs_cleared_at_${userKey}`;
 
   const hydratedKeyRef = React.useRef<string>(userKey);
   const [activityItems, setActivityItems] = React.useState<AppNotification[]>(
@@ -103,14 +107,18 @@ export function NotificationProvider({
   const [readIds, setReadIds] = React.useState<string[]>(() =>
     readStorageJSON<string[]>(readKey, []),
   );
+  const [clearedAt, setClearedAt] = React.useState<number>(() =>
+    readStorageJSON<number>(clearedAtKey, 0),
+  );
 
   // Sync storage when authenticated user changes without clobbering stored history
   React.useEffect(() => {
     hydratedKeyRef.current = userKey;
     setActivityItems(readStorageJSON<AppNotification[]>(activityKey, []));
     setReadIds(readStorageJSON<string[]>(readKey, []));
+    setClearedAt(readStorageJSON<number>(clearedAtKey, 0));
     prevAlertIdsRef.current = null;
-  }, [userKey, activityKey, readKey]);
+  }, [userKey, activityKey, readKey, clearedAtKey]);
 
   React.useEffect(() => {
     if (hydratedKeyRef.current !== userKey) return;
@@ -130,12 +138,22 @@ export function NotificationProvider({
     }
   }, [userKey, readKey, readIds]);
 
+  React.useEffect(() => {
+    if (hydratedKeyRef.current !== userKey) return;
+    try {
+      window.localStorage.setItem(clearedAtKey, JSON.stringify(clearedAt));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [userKey, clearedAtKey, clearedAt]);
+
   // Subscribe to live mutation activity emissions
   React.useEffect(() => {
     const onActivity: ActivityListener = (entry) => {
-      setActivityItems((prev) =>
-        [entry, ...prev].slice(0, MAX_ACTIVITY_ITEMS),
-      );
+      setActivityItems((prev) => {
+        const filtered = prev.filter((item) => item.id !== entry.id);
+        return [entry, ...filtered].slice(0, MAX_ACTIVITY_ITEMS);
+      });
     };
     activityListeners.add(onActivity);
     if (pendingActivityBuffer.length > 0) {
@@ -267,14 +285,54 @@ export function NotificationProvider({
     prevAlertIdsRef.current = new Set(currentUrgent.map((a) => a.id));
   }, [alerts]);
 
+  const syncedTxActivities = React.useMemo<AppNotification[]>(() => {
+    const recent = dashboard?.recent_transactions ?? [];
+    const readSet = new Set(readIds);
+    return recent
+      .map((tx) => {
+        const ts = Date.parse(tx.created_at) || Date.parse(tx.date) || 0;
+        const kind =
+          tx.type === "income"
+            ? "Pemasukan dicatat"
+            : tx.type === "expense"
+              ? "Pengeluaran dicatat"
+              : "Transfer dicatat";
+        const target =
+          tx.type === "transfer"
+            ? `${tx.account?.name ?? "Dompet"} → ${tx.to_account?.name ?? "Tujuan"}`
+            : (tx.category?.name ?? tx.account?.name ?? "Transaksi");
+        const id = `sync-tx-${tx.id}`;
+        return {
+          id,
+          title: kind,
+          message: `${target} · ${formatIDR(tx.amount)}`,
+          tone: "success" as NotificationTone,
+          createdAt: ts,
+          href: "/transactions",
+          source: "activity" as const,
+          read: readSet.has(id),
+        };
+      })
+      .filter((item) => item.createdAt > clearedAt);
+  }, [dashboard?.recent_transactions, readIds, clearedAt]);
+
   const notifications = React.useMemo(() => {
     const readSet = new Set(readIds);
-    const normalizedActivity = activityItems.map((item) => ({
-      ...item,
-      read: item.read || readSet.has(item.id),
-    }));
-    return [...alerts, ...normalizedActivity];
-  }, [alerts, activityItems, readIds]);
+    const mergedMap = new Map<string, AppNotification>();
+    for (const item of syncedTxActivities) {
+      mergedMap.set(item.id, item);
+    }
+    for (const item of activityItems) {
+      mergedMap.set(item.id, {
+        ...item,
+        read: item.read || readSet.has(item.id),
+      });
+    }
+    const mergedActivity = Array.from(mergedMap.values())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, MAX_ACTIVITY_ITEMS);
+    return [...alerts, ...mergedActivity];
+  }, [alerts, activityItems, syncedTxActivities, readIds]);
 
   const unreadCount = React.useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -306,6 +364,7 @@ export function NotificationProvider({
 
   const clearActivity = React.useCallback(() => {
     setActivityItems([]);
+    setClearedAt(Date.now());
   }, []);
 
   const value = React.useMemo<NotificationContextValue>(

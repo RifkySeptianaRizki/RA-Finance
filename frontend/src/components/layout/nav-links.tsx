@@ -81,22 +81,22 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
     "M 0 32 C 10 18, 25 12, 50 14 C 105 20, 142 40, 160 42 A 35 35 0 0 0 230 42 C 248 40, 285 20, 340 14 C 365 12, 380 18, 390 32 L 390 110 L 0 110 Z";
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex flex-col md:hidden pointer-events-none">
-      <div className="relative h-[90px] w-full">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 flex flex-col md:hidden pointer-events-none">
+      <div className="relative h-[86px] w-full">
         <div className="absolute inset-x-0 bottom-0 h-full w-full pointer-events-auto">
           <svg
             viewBox="0 0 390 110"
             preserveAspectRatio="none"
-            className="h-full w-full drop-shadow-[0_-10px_28px_rgba(0,0,0,0.35)]"
+            className="block h-full w-full drop-shadow-[0_-10px_28px_rgba(0,0,0,0.35)]"
             xmlns="http://www.w3.org/2000/svg"
           >
             <defs>
               <linearGradient id="navGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.15" />
+                <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.14" />
                 <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0" />
               </linearGradient>
             </defs>
-            <path d={curvePath} fill="#121212" />
+            <path d={curvePath} fill="#151815" />
             <path d={curvePath} fill="url(#navGradient)" />
             <path
               d="M 0 32 C 10 18, 25 12, 50 14 C 105 20, 142 40, 160 42 A 35 35 0 0 0 230 42 C 248 40, 285 20, 340 14 C 365 12, 380 18, 390 32"
@@ -109,7 +109,7 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
           </svg>
         </div>
 
-        <div className="absolute inset-0 mx-auto flex max-w-lg items-end justify-between px-3 pb-2.5 pointer-events-auto">
+        <div className="absolute inset-0 mx-auto flex max-w-lg items-end justify-between px-3 pb-2 pointer-events-auto">
           <div className="flex flex-1 justify-around pr-1">
             {left.map(item)}
           </div>
@@ -119,9 +119,10 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
           </div>
         </div>
 
-        <div className="absolute bottom-[38px] left-1/2 -translate-x-1/2 pointer-events-auto z-50">
+        <div className="absolute bottom-[36px] left-1/2 -translate-x-1/2 pointer-events-auto z-50">
           <div className="absolute inset-[-3px] rounded-full border border-white/15 pointer-events-none" />
           <button
+            type="button"
             onClick={onAdd}
             aria-label="Tambah transaksi"
             className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-br from-primary/95 to-primary/80 text-white shadow-[0_8px_20px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all duration-200 hover:scale-105 active:scale-95"
@@ -131,7 +132,7 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
           </button>
         </div>
       </div>
-      <div className="w-full bg-[#121212] pb-safe pointer-events-auto" />
+      <div className="-mt-px w-full bg-[#151815] pb-[env(safe-area-inset-bottom,0px)] pointer-events-auto" />
     </nav>
   );
 }

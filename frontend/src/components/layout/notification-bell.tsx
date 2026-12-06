@@ -83,10 +83,10 @@ function NotificationRow({
       type="button"
       onClick={() => onSelect(item)}
       className={cn(
-        "group flex w-full items-start gap-3 rounded-2xl p-2.5 text-left transition-colors",
+        "group flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-colors",
         item.read
-          ? "hover:bg-white/[0.05]"
-          : "bg-white/[0.05] hover:bg-white/[0.08]",
+          ? "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.06]"
+          : "border-white/10 bg-white/[0.05] hover:bg-white/[0.08]",
       )}
     >
       <ToneIcon tone={item.tone} />
@@ -142,9 +142,9 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {(unreadCount > 0 || activities.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
           <span className="text-xs font-medium text-muted-foreground">
             {unreadCount > 0
               ? `${unreadCount} notifikasi belum dibaca`
@@ -176,7 +176,7 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
       )}
 
       {notifications.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-8 text-center">
+        <div className="flex flex-col items-center gap-2 py-5 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-muted-foreground">
             <BellOff className="h-5 w-5" />
           </span>
@@ -188,13 +188,13 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
           </p>
         </div>
       ) : (
-        <div className="max-h-[60vh] md:max-h-[380px] space-y-3 overflow-y-auto pr-0.5 scrollbar-thin">
+        <div className="max-h-[60vh] md:max-h-[380px] space-y-4 overflow-y-auto pr-0.5 scrollbar-thin">
           {alerts.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Peringatan & Siklus ({alerts.length})
               </p>
-              <div className="space-y-1">
+              <div className="space-y-2.5">
                 {alerts.map((item) => (
                   <NotificationRow
                     key={item.id}
@@ -207,11 +207,11 @@ function NotificationPanelBody({ onClose }: { onClose: () => void }) {
           )}
 
           {activities.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Aktivitas Terbaru
               </p>
-              <div className="space-y-1">
+              <div className="space-y-2.5">
                 {activities.map((item) => (
                   <NotificationRow
                     key={item.id}
@@ -262,15 +262,16 @@ export function NotificationBell({
 
   const triggerClass =
     variant === "mobile"
-      ? "relative flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/80 transition-all hover:bg-white/15 active:scale-95"
+      ? "relative flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/85 transition-all hover:bg-white/15 active:scale-95"
       : "relative flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground";
 
   const badgeDot = unreadCount > 0 && (
     <span
       className={cn(
-        "absolute flex items-center justify-center rounded-full border border-background text-[9px] font-extrabold leading-none",
-        variant === "mobile" ? "right-1 top-1" : "right-1.5 top-1.5",
-        unreadCount > 1 ? "h-4 min-w-[16px] px-1" : "h-2 w-2",
+        "pointer-events-none absolute flex items-center justify-center rounded-full border-[1.5px] border-[#121212] text-[9px] font-extrabold leading-none shadow-sm",
+        unreadCount > 1
+          ? "-right-1 -top-1 h-4 min-w-[16px] px-1"
+          : "right-0.5 top-0.5 h-2.5 w-2.5",
         hasUrgentUnread
           ? "bg-destructive text-white"
           : "bg-primary text-slate-950",

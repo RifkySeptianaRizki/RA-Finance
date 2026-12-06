@@ -60,18 +60,24 @@ export function ResponsiveModal({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
         className={cn(
-          "max-h-[85vh] overflow-y-auto scrollbar-thin px-4 sm:px-5 pb-8 sm:pb-10 pt-2",
+          "mt-[env(safe-area-inset-top,0px)] flex max-h-[min(88dvh,calc(100dvh-env(safe-area-inset-top,0px)-1rem))] flex-col gap-0 overflow-hidden p-0",
           className,
         )}
       >
-        <SheetHeader className="mb-4 mt-2 text-left">
+        <SheetHeader className="shrink-0 border-b border-white/[0.06] px-5 pt-2 pb-2.5 pr-12 text-left sm:px-6">
           <SheetTitle>{title}</SheetTitle>
           {description ? (
             <SheetDescription>{description}</SheetDescription>
           ) : null}
         </SheetHeader>
-        {children}
+        <div className="flex-1 overflow-y-auto scrollbar-thin px-5 pt-3 pb-[calc(2.25rem+env(safe-area-inset-bottom,0px))] sm:px-6">
+          {children}
+        </div>
       </SheetContent>
     </Sheet>
   );

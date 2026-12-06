@@ -240,12 +240,12 @@ export function AppShell({
       {/* ============ MAIN COLUMN ============ */}
       <div className="min-w-0 transition-all duration-300 dynamic-sidebar-padding">
         <div className="main-column min-w-0">
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#121212]/90 px-4 py-2 backdrop-blur-xl md:hidden shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
+          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#121212]/90 px-4 pb-2.5 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] backdrop-blur-xl md:hidden shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
             <div className="flex items-center gap-2">
               <Logo markClassName="h-7 w-7" textClassName="text-base" />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <NotificationBell variant="mobile" />
 
               <AccountMenuButton email={email} fullName={fullName} />

@@ -32,8 +32,8 @@ export function CurrencyInput({
     >
       <span
         className={cn(
-          "shrink-0 font-semibold text-muted-foreground",
-          big ? "text-2xl sm:text-3xl" : "text-base sm:text-sm",
+          "shrink-0 font-semibold leading-none text-muted-foreground",
+          big ? "text-2xl sm:text-3xl font-bold" : "text-base md:text-sm",
         )}
       >
         Rp
@@ -46,10 +46,10 @@ export function CurrencyInput({
         onChange={(e) => onValueChange(parseCurrencyInput(e.target.value))}
         placeholder={placeholder}
         className={cn(
-          "w-full bg-transparent tabular-nums text-foreground outline-none placeholder:text-muted-foreground/60",
+          "w-full bg-transparent tabular-nums leading-none text-foreground outline-none placeholder:text-muted-foreground/60",
           big
             ? "ml-2 text-2xl sm:text-3xl font-bold"
-            : "ml-1.5 text-base sm:text-sm",
+            : "ml-1.5 text-base md:text-sm",
           className,
         )}
       />

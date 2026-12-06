@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Eye, EyeOff } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 
 type Mode = "login" | "signup";
@@ -38,7 +39,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setError("Email dan kata sandi wajib diisi.");
+      const msg = "Email dan kata sandi wajib diisi.";
+      setError(msg);
+      toast.warning("Data Belum Lengkap", { description: msg });
       return;
     }
 
@@ -49,9 +52,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
         password,
       });
       if (authErr) {
-        setError(translateAuthError(authErr.message));
+        const msg = translateAuthError(authErr.message);
+        setError(msg);
+        toast.error("Gagal Masuk ke Akun", { description: msg });
         return;
       }
+      toast.success("Berhasil Masuk", {
+        description: "Selamat datang kembali.",
+      });
       navigate("/", { replace: true });
     } finally {
       setPending(false);
@@ -63,19 +71,27 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setInfo(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setError("Email dan kata sandi wajib diisi.");
+      const msg = "Email dan kata sandi wajib diisi.";
+      setError(msg);
+      toast.warning("Data Belum Lengkap", { description: msg });
       return;
     }
     if (password.length < 6) {
-      setError("Kata sandi minimal 6 karakter.");
+      const msg = "Kata sandi minimal 6 karakter.";
+      setError(msg);
+      toast.warning("Sandi Terlalu Pendek", { description: msg });
       return;
     }
     if (password !== confirm) {
-      setError("Konfirmasi kata sandi tidak cocok.");
+      const msg = "Konfirmasi sandi tidak cocok.";
+      setError(msg);
+      toast.warning("Sandi Tidak Cocok", { description: msg });
       return;
     }
     if (!agreedToTerms) {
-      setError("Kamu harus menyetujui Ketentuan Layanan & Kebijakan Privasi.");
+      const msg = "Setujui Ketentuan Layanan & Privasi dulu.";
+      setError(msg);
+      toast.warning("Persetujuan Diperlukan", { description: msg });
       return;
     }
 
@@ -91,15 +107,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
         },
       });
       if (authErr) {
-        setError(translateAuthError(authErr.message));
+        const msg = translateAuthError(authErr.message);
+        setError(msg);
+        toast.error("Gagal Mendaftar", { description: msg });
         return;
       }
       if (!data.session) {
-        setInfo(
-          "Akun berhasil dibuat! Cek email kamu untuk verifikasi, lalu masuk.",
-        );
+        const msg =
+          "Akun berhasil dibuat! Cek email kamu untuk verifikasi, lalu masuk.";
+        setInfo(msg);
+        toast.success("Pendaftaran Berhasil", {
+          description: "Cek email untuk verifikasi akun.",
+        });
         return;
       }
+      toast.success("Akun Dibuat", {
+        description: "Selamat datang di M-Finance.",
+      });
       navigate("/", { replace: true });
     } finally {
       setPending(false);
@@ -126,7 +150,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <input
               type="text"
               placeholder="Alex Smith"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
@@ -162,7 +186,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               type={showPw ? "text" : "password"}
               autoComplete={isSignup ? "new-password" : "current-password"}
               placeholder="••••••••"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] pl-4 pr-11 py-3 text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+              className="w-full rounded-2xl border border-primary/40 bg-[#121512] pl-4 pr-11 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -193,7 +217,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               type={showPw ? "text" : "password"}
               autoComplete="new-password"
               placeholder="••••••••"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               required

@@ -142,7 +142,7 @@ function CategoryCard({
         )}
       >
         <Icon
-          name={category.icon_name ?? "circle-dollar-sign"}
+          name={category.icon_name?.trim() || "circle-dollar-sign"}
           className="h-5 w-5"
         />
       </span>

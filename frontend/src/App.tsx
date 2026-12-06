@@ -1,6 +1,7 @@
 import * as React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@/api/client";
 import { AuthProvider } from "@/contexts/AuthContext";
 import {
   ProtectedRoute,
@@ -58,8 +59,16 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 10,
       gcTime: 1000 * 60 * 10,
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+          return false;
+        }
+        return failureCount < 1;
+      },
       refetchOnWindowFocus: true,
+    },
+    mutations: {
+      retry: false,
     },
   },
 });

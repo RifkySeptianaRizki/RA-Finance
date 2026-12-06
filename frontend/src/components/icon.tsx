@@ -55,8 +55,27 @@ import {
   MoreHorizontal,
   Sparkles,
   ShieldCheck,
-  Circle,
   Cigarette,
+  Coins,
+  DollarSign,
+  Tag,
+  Tags,
+  Building,
+  Building2,
+  Bed,
+  Flame,
+  Zap,
+  Wifi,
+  Tv,
+  Music,
+  BookOpen,
+  Wrench,
+  Scissors,
+  Pill,
+  Bus,
+  Fuel,
+  ShoppingCart,
+  KeyRound,
   type LucideProps,
 } from "lucide-react";
 
@@ -119,7 +138,37 @@ const REGISTRY: Record<string, React.ComponentType<LucideProps>> = {
   sparkles: Sparkles,
   "shield-check": ShieldCheck,
   cigarette: Cigarette,
+  coins: Coins,
+  "dollar-sign": DollarSign,
+  tag: Tag,
+  tags: Tags,
+  building: Building,
+  "building-2": Building2,
+  bed: Bed,
+  flame: Flame,
+  zap: Zap,
+  wifi: Wifi,
+  tv: Tv,
+  music: Music,
+  "book-open": BookOpen,
+  book: BookOpen,
+  wrench: Wrench,
+  scissors: Scissors,
+  pill: Pill,
+  bus: Bus,
+  fuel: Fuel,
+  "shopping-cart": ShoppingCart,
+  "key-round": KeyRound,
+  key: KeyRound,
 };
+
+function normalizeIconName(name: string): string {
+  return name
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/[_\s]+/g, "-")
+    .toLowerCase();
+}
 
 export const BRAND_IMAGES: Record<string, string> = {
   mastercard: "/Card Payment/Mastercard.png",
@@ -144,29 +193,33 @@ export function Icon({
   style,
   ...props
 }: { name?: IconName | null } & Omit<LucideProps, "name">) {
-  if (name && BRAND_IMAGES[name as string]) {
+  const normalized = typeof name === "string" ? normalizeIconName(name) : "";
+  if (normalized && BRAND_IMAGES[normalized]) {
     const isTiny = className?.includes("h-3");
-    const isSmall = className?.includes("h-4") || className?.includes("h-5");
+    const isSelect = className?.includes("h-4");
+    const isSmall = className?.includes("h-5");
     const isMedium = className?.includes("h-6");
     const sizeOverride = isTiny
-      ? "h-5 w-5"
-      : isSmall
-        ? "h-8 w-8"
-        : isMedium
-          ? "h-10 w-10"
-          : "h-12 w-12";
+      ? "h-4 w-4"
+      : isSelect
+        ? "h-5 w-5"
+        : isSmall
+          ? "h-7 w-7"
+          : isMedium
+            ? "h-9 w-9"
+            : "h-11 w-11";
     const cleanedClassName = className
       ?.replace(/h-[\d.]+/g, "")
       ?.replace(/w-[\d.]+/g, "");
 
     return (
       <img
-        src={BRAND_IMAGES[name as string]}
-        alt={name as string}
+        src={BRAND_IMAGES[normalized]}
+        alt={normalized}
         loading="lazy"
         decoding="async"
         className={cn(
-          "object-contain rounded-full bg-white shadow-sm ring-1 ring-black/5",
+          "shrink-0 object-contain rounded-full bg-white p-0.5 shadow-sm ring-1 ring-black/5",
           cleanedClassName,
           sizeOverride,
         )}
@@ -175,6 +228,12 @@ export function Icon({
     );
   }
 
-  const Cmp = (name && REGISTRY[name as string]) || Circle;
-  return <Cmp className={className} style={style} {...props} />;
+  const Cmp = (normalized && REGISTRY[normalized]) || CircleDollarSign;
+  return (
+    <Cmp
+      className={cn("shrink-0", className)}
+      style={style}
+      {...props}
+    />
+  );
 }

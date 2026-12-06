@@ -7,6 +7,7 @@ import {
   useProfile,
   useUpdateProfile,
 } from "@/hooks/useFinanceQueries";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { computeCycleWindow, formatPeriodRange } from "@/lib/format";
 import { CategoriesView } from "@/components/categories/categories-view";
 import { InstallPWAButton } from "@/components/pwa/install-pwa-button";
@@ -48,6 +49,7 @@ export function SettingsPage() {
     refetch,
   } = useCategories();
   const updateProfile = useUpdateProfile();
+  const submitGuard = useSubmitGuard();
 
   const [fullName, setFullName] = React.useState("");
   const [cycleStartDay, setCycleStartDay] = React.useState<number>(1);
@@ -77,17 +79,28 @@ export function SettingsPage() {
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    try {
-      await updateProfile.mutateAsync({
-        full_name: fullName.trim() || null,
-        cycle_start_day: cycleStartDay,
-      });
-      toast.success("Profil diperbarui");
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal memperbarui profil.",
-      );
-    }
+    if (!submitGuard.canAttempt()) return;
+    await submitGuard.run(async () => {
+      try {
+        await updateProfile.mutateAsync({
+          full_name: fullName.trim() || null,
+          cycle_start_day: cycleStartDay,
+        });
+        toast.success("Profil Diperbarui", {
+          ...submitGuard.toastProps("profile-form-toast"),
+          description: `Profil & reset tanggal ${cycleStartDay} disimpan.`,
+        });
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Memperbarui", {
+          ...submitGuard.toastProps("profile-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
+      }
+    });
   }
 
   return (
@@ -227,13 +240,15 @@ export function SettingsPage() {
                 <div className="flex justify-end border-t border-white/10 pt-4">
                   <Button
                     type="submit"
-                    disabled={updateProfile.isPending}
+                    disabled={updateProfile.isPending || submitGuard.locked}
                     className="w-full sm:w-auto sm:px-6"
                   >
                     {updateProfile.isPending && (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     )}
-                    Simpan profil
+                    {submitGuard.cooldownSec > 0
+                      ? `Tunggu ${submitGuard.cooldownSec} dtk...`
+                      : "Simpan profil"}
                   </Button>
                 </div>
               </form>

@@ -7,6 +7,7 @@ import {
   useDeleteCategory,
   useUpdateCategory,
 } from "@/hooks/useFinanceQueries";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { CATEGORY_ICON_OPTIONS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ export function CategoryForm({
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
   const deleteMutation = useDeleteCategory();
+  const submitGuard = useSubmitGuard();
   const pending =
     createMutation.isPending ||
     updateMutation.isPending ||
@@ -40,45 +42,73 @@ export function CategoryForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!submitGuard.canAttempt()) return;
     const trimmed = name.trim();
     if (!trimmed) {
-      toast.error("Nama kategori tidak boleh kosong.");
+      submitGuard.lockFor(submitGuard.toastProps("cat-form-toast").duration);
+      toast.warning("Nama Kategori Wajib", {
+        ...submitGuard.toastProps("cat-form-toast"),
+        description: "Isi nama kategori sebelum menyimpan.",
+      });
       return;
     }
 
-    try {
-      if (editing && initial) {
-        await updateMutation.mutateAsync({
-          id: initial.id,
-          input: { name: trimmed, type, icon_name: icon },
-        });
-      } else {
-        await createMutation.mutateAsync({
-          name: trimmed,
-          type,
-          icon_name: icon,
+    await submitGuard.run(async () => {
+      try {
+        if (editing && initial) {
+          await updateMutation.mutateAsync({
+            id: initial.id,
+            input: { name: trimmed, type, icon_name: icon },
+          });
+        } else {
+          await createMutation.mutateAsync({
+            name: trimmed,
+            type,
+            icon_name: icon,
+          });
+        }
+        toast.success(
+          editing ? "Kategori Diperbarui" : "Kategori Ditambahkan",
+          {
+            id: "cat-form-toast",
+            description: `Kategori "${trimmed}" berhasil disimpan.`,
+          },
+        );
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menyimpan", {
+          ...submitGuard.toastProps("cat-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
         });
       }
-      toast.success(editing ? "Kategori diperbarui" : "Kategori ditambahkan");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal menyimpan kategori.",
-      );
-    }
+    });
   }
 
   async function onDelete() {
-    if (!initial) return;
-    try {
-      await deleteMutation.mutateAsync(initial.id);
-      toast.success("Kategori dihapus");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal menghapus kategori.",
-      );
-    }
+    if (!initial || !submitGuard.canAttempt()) return;
+    await submitGuard.run(async () => {
+      try {
+        await deleteMutation.mutateAsync(initial.id);
+        toast.success("Kategori Dihapus", {
+          id: "cat-form-toast",
+          description: `Kategori "${initial.name}" telah dihapus.`,
+        });
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menghapus", {
+          ...submitGuard.toastProps("cat-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
+      }
+    });
   }
 
   return (
@@ -120,7 +150,6 @@ export function CategoryForm({
           onChange={(e) => setName(e.target.value)}
           placeholder="mis. Makan & Minum"
           maxLength={60}
-          autoFocus
         />
       </div>
 
@@ -155,16 +184,25 @@ export function CategoryForm({
             variant="outline"
             size="lg"
             onClick={() => void onDelete()}
-            disabled={pending}
+            disabled={pending || submitGuard.locked}
             className="text-destructive hover:bg-destructive/10"
             aria-label="Hapus kategori"
           >
             <Trash2 className="h-5 w-5" />
           </Button>
         )}
-        <Button type="submit" size="lg" className="flex-1" disabled={pending}>
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={pending || submitGuard.locked}
+        >
           {pending && <Loader2 className="h-5 w-5 animate-spin" />}
-          {editing ? "Simpan perubahan" : "Simpan kategori"}
+          {submitGuard.cooldownSec > 0
+            ? `Tunggu ${submitGuard.cooldownSec} dtk...`
+            : editing
+              ? "Simpan perubahan"
+              : "Simpan kategori"}
         </Button>
       </div>
     </form>

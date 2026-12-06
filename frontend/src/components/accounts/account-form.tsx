@@ -7,6 +7,7 @@ import {
   useDeleteAccount,
   useUpdateAccount,
 } from "@/hooks/useFinanceQueries";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import {
   ACCOUNT_TYPE_OPTIONS,
   ACCOUNT_TYPE_META,
@@ -54,6 +55,7 @@ export function AccountForm({
   const createMutation = useCreateAccount();
   const updateMutation = useUpdateAccount();
   const deleteMutation = useDeleteAccount();
+  const submitGuard = useSubmitGuard();
   const pending =
     createMutation.isPending ||
     updateMutation.isPending ||
@@ -67,56 +69,92 @@ export function AccountForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!submitGuard.canAttempt()) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
-      toast.error("Nama dompet wajib diisi.");
+      submitGuard.lockFor(submitGuard.toastProps("acc-form-toast").duration);
+      toast.warning("Nama Dompet Wajib Diisi", {
+        ...submitGuard.toastProps("acc-form-toast"),
+        description: "Isi nama dompet sebelum menyimpan.",
+      });
       return;
     }
     if (trimmedName.length > 60) {
-      toast.error("Nama dompet terlalu panjang.");
+      submitGuard.lockFor(submitGuard.toastProps("acc-form-toast").duration);
+      toast.warning("Nama Terlalu Panjang", {
+        ...submitGuard.toastProps("acc-form-toast"),
+        description: "Maksimal 60 karakter untuk nama dompet.",
+      });
       return;
     }
 
-    try {
-      if (editing && initial) {
-        await updateMutation.mutateAsync({
-          id: initial.id,
-          input: {
+    await submitGuard.run(async () => {
+      try {
+        if (editing && initial) {
+          await updateMutation.mutateAsync({
+            id: initial.id,
+            input: {
+              name: trimmedName,
+              account_number: accountNumber.trim() || null,
+              type,
+              icon_name: icon,
+              color,
+            },
+          });
+        } else {
+          await createMutation.mutateAsync({
             name: trimmedName,
             account_number: accountNumber.trim() || null,
             type,
             icon_name: icon,
             color,
+            balance,
+          });
+        }
+        toast.success(
+          editing ? "Dompet Diperbarui" : "Dompet Ditambahkan",
+          {
+            id: "acc-form-toast",
+            description: editing
+              ? `Perubahan "${trimmedName}" disimpan.`
+              : `Dompet "${trimmedName}" (${formatIDR(balance)}) dibuat.`,
           },
-        });
-      } else {
-        await createMutation.mutateAsync({
-          name: trimmedName,
-          account_number: accountNumber.trim() || null,
-          type,
-          icon_name: icon,
-          color,
-          balance,
+        );
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menyimpan", {
+          ...submitGuard.toastProps("acc-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
         });
       }
-      toast.success(editing ? "Dompet diperbarui" : "Dompet ditambahkan");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Gagal menyimpan dompet.",
-      );
-    }
+    });
   }
 
   async function onDelete() {
-    if (!initial) return;
-    try {
-      await deleteMutation.mutateAsync(initial.id);
-      toast.success("Dompet dihapus");
-      onSuccess?.();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menghapus dompet.");
-    }
+    if (!initial || !submitGuard.canAttempt()) return;
+    await submitGuard.run(async () => {
+      try {
+        await deleteMutation.mutateAsync(initial.id);
+        toast.success("Dompet Dihapus", {
+          id: "acc-form-toast",
+          description: `Dompet "${initial.name}" telah dihapus.`,
+        });
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Menghapus", {
+          ...submitGuard.toastProps("acc-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
+      }
+    });
   }
 
   const iconChoices = React.useMemo(() => {
@@ -168,7 +206,6 @@ export function AccountForm({
           onChange={(e) => setName(e.target.value)}
           placeholder="mis. BCA, GoPay, Dompet"
           maxLength={60}
-          autoFocus
         />
       </div>
 
@@ -274,7 +311,7 @@ export function AccountForm({
               variant="destructive"
               size="sm"
               onClick={() => void onDelete()}
-              disabled={pending}
+              disabled={pending || submitGuard.locked}
             >
               {pending && <Loader2 className="h-4 w-4 animate-spin" />}
               Ya, hapus
@@ -284,7 +321,7 @@ export function AccountForm({
               variant="ghost"
               size="sm"
               onClick={() => setConfirmDelete(false)}
-              disabled={pending}
+              disabled={pending || submitGuard.locked}
             >
               Batal
             </Button>
@@ -299,16 +336,25 @@ export function AccountForm({
             variant="outline"
             size="lg"
             onClick={() => setConfirmDelete(true)}
-            disabled={pending}
+            disabled={pending || submitGuard.locked}
             className="text-destructive hover:bg-destructive/10"
             aria-label="Hapus dompet"
           >
             <Trash2 className="h-5 w-5" />
           </Button>
         )}
-        <Button type="submit" size="lg" className="flex-1" disabled={pending}>
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={pending || submitGuard.locked}
+        >
           {pending && <Loader2 className="h-5 w-5 animate-spin" />}
-          {editing ? "Simpan perubahan" : "Simpan dompet"}
+          {submitGuard.cooldownSec > 0
+            ? `Tunggu ${submitGuard.cooldownSec} dtk...`
+            : editing
+              ? "Simpan perubahan"
+              : "Simpan dompet"}
         </Button>
       </div>
 

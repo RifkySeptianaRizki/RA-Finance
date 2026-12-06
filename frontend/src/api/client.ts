@@ -7,11 +7,13 @@ const API_BASE_URL = (
 
 export class ApiError extends Error {
   status: number;
+  retryAfter?: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -68,7 +70,11 @@ export async function apiRequestWithMeta<T, M = undefined>(
     const errMsg =
       (payload && "error" in payload && payload.error) ||
       `Permintaan gagal (${res.status})`;
-    throw new ApiError(errMsg, res.status);
+    const retryHeader = res.headers.get("Retry-After");
+    const parsedRetry = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
+    const retryAfter =
+      Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : undefined;
+    throw new ApiError(errMsg, res.status, retryAfter);
   }
 
   if (!payload || !("data" in payload)) {

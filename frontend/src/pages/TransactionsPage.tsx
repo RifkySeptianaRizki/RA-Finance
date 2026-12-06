@@ -110,7 +110,7 @@ export function TransactionsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari catatan, kategori, dompet..."
-            className="h-9 w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-white/15 bg-white/5 pl-8 sm:pl-9 pr-7 sm:pr-8 text-xs text-foreground placeholder:text-muted-foreground placeholder:text-ellipsis focus:border-primary/60 focus:outline-none"
+            className="h-10 md:h-9 w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-white/15 bg-white/5 pl-8 sm:pl-9 pr-7 sm:pr-8 text-base md:text-sm text-foreground placeholder:text-xs md:placeholder:text-xs placeholder:text-muted-foreground placeholder:text-ellipsis focus:border-primary/60 focus:outline-none"
           />
           {search && (
             <button

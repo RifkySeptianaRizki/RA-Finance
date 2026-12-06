@@ -59,6 +59,9 @@ export const CATEGORY_ICON_OPTIONS = [
   "briefcase",
   "gift",
   "trending-up",
+  "piggy-bank",
+  "wallet",
+  "coins",
   "home",
   "plane",
   "coffee",
@@ -68,6 +71,8 @@ export const CATEGORY_ICON_OPTIONS = [
   "paw-print",
   "baby",
   "cigarette",
+  "zap",
+  "wifi",
   "circle-plus",
   "ellipsis",
 ];
