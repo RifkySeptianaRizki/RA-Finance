@@ -164,7 +164,7 @@ func (m *mockFinanceService) CreateCategory(ctx context.Context, userID string, 
 	if err != nil {
 		return model.Category{}, err
 	}
-	return model.Category{ID: testCatID, UserID: userID, Name: norm.Name, Type: norm.Type, IconName: norm.IconName}, nil
+	return model.Category{ID: testCatID, UserID: userID, Name: norm.Name, Type: norm.Type, ExpenseNature: norm.ExpenseNature, IconName: norm.IconName}, nil
 }
 
 func (m *mockFinanceService) UpdateCategory(ctx context.Context, userID, id string, input model.CategoryInput) (model.Category, error) {
@@ -172,7 +172,7 @@ func (m *mockFinanceService) UpdateCategory(ctx context.Context, userID, id stri
 	if err != nil {
 		return model.Category{}, err
 	}
-	return model.Category{ID: id, UserID: userID, Name: norm.Name, Type: norm.Type, IconName: norm.IconName}, nil
+	return model.Category{ID: id, UserID: userID, Name: norm.Name, Type: norm.Type, ExpenseNature: norm.ExpenseNature, IconName: norm.IconName}, nil
 }
 
 func (m *mockFinanceService) DeleteCategory(ctx context.Context, userID, id string) error {
@@ -703,5 +703,68 @@ func TestGzipCompressionAndNoStoreHeaders(t *testing.T) {
 		if _, ok := doc["data"]; !ok {
 			t.Fatalf("%s: missing data key in response", endpoint)
 		}
+	}
+}
+
+func TestCategoryExpenseNatureValidation(t *testing.T) {
+	svc := &mockFinanceService{}
+	verifier := middleware.NewVerifier(testJWTSecret, "")
+	router := handler.NewRouter(handler.NewHandler(svc, mockPinger{}), verifier, []string{"http://localhost:5173"}, 5*time.Second)
+	tok := signHS256Token(t, testJWTSecret, testUserID, time.Now().Add(time.Hour))
+
+	cases := []struct {
+		name       string
+		body       string
+		wantStatus int
+		wantNature string
+	}{
+		{
+			name:       "defaults to spending_limit when omitted",
+			body:       `{"name":"Makan","type":"expense"}`,
+			wantStatus: http.StatusCreated,
+			wantNature: "spending_limit",
+		},
+		{
+			name:       "accepts fixed_bill for expense",
+			body:       `{"name":"Kost","type":"expense","expense_nature":"fixed_bill"}`,
+			wantStatus: http.StatusCreated,
+			wantNature: "fixed_bill",
+		},
+		{
+			name:       "forces income category to spending_limit",
+			body:       `{"name":"Gaji","type":"income","expense_nature":"fixed_bill"}`,
+			wantStatus: http.StatusCreated,
+			wantNature: "spending_limit",
+		},
+		{
+			name:       "rejects invalid expense_nature",
+			body:       `{"name":"Lainnya","type":"expense","expense_nature":"unknown_mode"}`,
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/categories", strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+tok)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("expected %d, got %d: %s", tc.wantStatus, rec.Code, rec.Body.String())
+			}
+			if tc.wantStatus == http.StatusCreated {
+				var resp struct {
+					Data model.Category `json:"data"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+					t.Fatalf("decode response: %v", err)
+				}
+				if resp.Data.ExpenseNature != tc.wantNature {
+					t.Fatalf("expected expense_nature %q, got %q", tc.wantNature, resp.Data.ExpenseNature)
+				}
+			}
+		})
 	}
 }

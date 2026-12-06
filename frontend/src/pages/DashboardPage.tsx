@@ -1,6 +1,8 @@
 import * as React from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useDashboard, useProfile } from "@/hooks/useFinanceQueries";
+import {
+  useDashboard,
+  useUnallocatedBalance,
+} from "@/hooks/useFinanceQueries";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -16,26 +18,9 @@ import {
   SummaryWidgets,
 } from "@/components/dashboard/summary-widgets";
 
-function formatTodayGreetingDate(): string {
-  return new Date().toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function greetingName(email?: string | null, fullName?: string | null): string {
-  const clean = fullName?.trim();
-  if (clean) return clean;
-  const raw = email?.split("@")[0] || "Pengguna";
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
 export function DashboardPage() {
-  const { user } = useAuth();
-  const { data: profile } = useProfile();
   const { data, isLoading, isError, error, refetch } = useDashboard();
+  const unallocated = useUnallocatedBalance(data?.accounts, data?.budgets);
 
   const seriesSummary = React.useMemo(() => {
     const pts = data?.series ?? [];
@@ -86,19 +71,8 @@ export function DashboardPage() {
     );
   }
 
-  const displayName = greetingName(user?.email, profile?.full_name);
-
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <div className="min-w-0 md:hidden">
-        <p className="truncate text-lg font-semibold leading-tight text-foreground">
-          Halo, {displayName}
-        </p>
-        <p className="mt-0.5 text-[13px] leading-tight text-muted-foreground">
-          {formatTodayGreetingDate()}
-        </p>
-      </div>
-
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
         <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2">
           <BalanceCard
@@ -111,11 +85,12 @@ export function DashboardPage() {
             cycleStartDay={data.cycle_start_day}
             periodStart={data.period_start}
             periodEnd={data.period_end}
+            unallocatedBalance={unallocated.unallocatedBalance}
+            remainingBudgets={unallocated.remainingBudgets}
+            hasBudgets={unallocated.hasBudgets}
           />
 
-          <Card className="p-3.5 sm:p-4">
-            <QuickActions />
-          </Card>
+          <QuickActions />
 
           <div className="lg:hidden">
             <CycleOverviewWidget

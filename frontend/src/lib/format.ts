@@ -144,6 +144,41 @@ export function computeCycleWindow(
   };
 }
 
+/** Compute [start, end] (inclusive, Monday..Sunday) for the current week. */
+export function computeWeekWindow(refDate: Date = new Date()): {
+  start: string;
+  end: string;
+} {
+  const offsetFromMonday = (refDate.getDay() + 6) % 7;
+  const startDate = new Date(
+    refDate.getFullYear(),
+    refDate.getMonth(),
+    refDate.getDate() - offsetFromMonday,
+  );
+  const endDate = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate() + 6,
+  );
+  return {
+    start: todayISOFrom(startDate),
+    end: todayISOFrom(endDate),
+  };
+}
+
+/** Human week range label, e.g. "30 Nov – 6 Des 2026". */
+export function formatWeekRange(startISO: string, endISO: string): string {
+  const s = new Date(`${startISO}T00:00:00`);
+  const e = new Date(`${endISO}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) {
+    return `${startISO} – ${endISO}`;
+  }
+  if (s.getFullYear() === e.getFullYear()) {
+    return `${formatDateShort(startISO)} – ${formatDate(endISO)}`;
+  }
+  return `${formatDate(startISO)} – ${formatDate(endISO)}`;
+}
+
 /** Human period label, e.g. "15 Nov – 14 Des 2026" or "Desember 2026" when day=1. */
 export function formatPeriodRange(
   startISO?: string,

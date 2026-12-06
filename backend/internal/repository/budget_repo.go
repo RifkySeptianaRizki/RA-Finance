@@ -35,6 +35,7 @@ func (r *BudgetRepository) ListWithSpend(ctx context.Context, userID, monthStart
 			c.name,
 			c.icon_name,
 			c.type,
+			COALESCE(c.expense_nature, 'spending_limit') AS expense_nature,
 			COALESCE(sp.spent, 0)::double precision AS spent
 		FROM public.budgets b
 		LEFT JOIN public.categories c ON c.id = b.category_id AND c.user_id = b.user_id
@@ -62,6 +63,7 @@ func (r *BudgetRepository) ListWithSpend(ctx context.Context, userID, monthStart
 	for rows.Next() {
 		var b model.BudgetWithSpend
 		var catID, catName, catIcon, catType *string
+		var catExpenseNature string
 		if err := rows.Scan(
 			&b.ID,
 			&b.UserID,
@@ -72,16 +74,19 @@ func (r *BudgetRepository) ListWithSpend(ctx context.Context, userID, monthStart
 			&catName,
 			&catIcon,
 			&catType,
+			&catExpenseNature,
 			&b.Spent,
 		); err != nil {
 			return nil, fmt.Errorf("scan budget: %w", err)
 		}
+		b.ExpenseNature = catExpenseNature
 		if catID != nil && catName != nil && catType != nil {
 			b.Category = &model.TransactionCategoryRel{
-				ID:       *catID,
-				Name:     *catName,
-				IconName: catIcon,
-				Type:     model.CategoryKind(*catType),
+				ID:            *catID,
+				Name:          *catName,
+				IconName:      catIcon,
+				Type:          model.CategoryKind(*catType),
+				ExpenseNature: catExpenseNature,
 			}
 		}
 		budgets = append(budgets, b)

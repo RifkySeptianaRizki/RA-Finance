@@ -55,8 +55,16 @@
   html {
     -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
     max-width: 100%;
     min-height: 100%;
+  }
+
+  /* Radix Dialog/Sheet locks body[data-scroll-locked], but overflow-x: clip on html
+     blocks body->viewport overflow propagation, so lock html too while a modal is open. */
+  html:has(body[data-scroll-locked]) {
+    overflow: hidden !important;
+    overscroll-behavior: none;
   }
 
   /* Hide scrollbars globally across ALL elements while retaining scrolling functionality */
@@ -77,6 +85,7 @@
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
     max-width: 100%;
     min-height: 100dvh;
   }

@@ -137,7 +137,7 @@ func (s *FinanceService) ListTransactions(ctx context.Context, userID string, fi
 		return nil, 0, model.PeriodInfo{}, repository.NewValidationError("Filter tipe transaksi tidak valid.")
 	}
 
-	_, cycleStartDay, periodStart, nextPeriodStart, periodEnd, err := s.resolveCycleWindow(ctx, userID, filter.Month, filter.Year, filter.Today)
+	now, cycleStartDay, periodStart, nextPeriodStart, periodEnd, err := s.resolveCycleWindow(ctx, userID, filter.Month, filter.Year, filter.Today)
 	if err != nil {
 		return nil, 0, model.PeriodInfo{}, err
 	}
@@ -149,9 +149,18 @@ func (s *FinanceService) ListTransactions(ctx context.Context, userID string, fi
 	}
 
 	var queryStart, queryNext string
-	if filter.Month != nil || filter.Year != nil || filter.Range == "month" {
+	switch {
+	case filter.Month != nil || filter.Year != nil || filter.Range == "month":
 		queryStart = periodStart
 		queryNext = nextPeriodStart
+	case filter.Range == "today":
+		queryStart = now.Format("2006-01-02")
+		queryNext = now.AddDate(0, 0, 1).Format("2006-01-02")
+	case filter.Range == "week":
+		offsetFromMonday := (int(now.Weekday()) + 6) % 7
+		weekStart := now.AddDate(0, 0, -offsetFromMonday)
+		queryStart = weekStart.Format("2006-01-02")
+		queryNext = weekStart.AddDate(0, 0, 7).Format("2006-01-02")
 	}
 
 	items, total, err := s.transactions.List(ctx, userID, filter, queryStart, queryNext)

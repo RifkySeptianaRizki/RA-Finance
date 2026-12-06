@@ -10,6 +10,7 @@ import { TransactionModal } from "./transaction-modal";
 type OpenArgs = {
   type?: TransactionType;
   transaction?: TransactionWithRelations | null;
+  duplicateFrom?: TransactionWithRelations | null;
 };
 
 type Ctx = { open: (args?: OpenArgs) => void };
@@ -29,10 +30,16 @@ export function TransactionModalProvider({
   const [type, setType] = React.useState<TransactionType>("expense");
   const [transaction, setTransaction] =
     React.useState<TransactionWithRelations | null>(null);
+  const [duplicateFrom, setDuplicateFrom] =
+    React.useState<TransactionWithRelations | null>(null);
+  const [sessionKey, setSessionKey] = React.useState(0);
 
   const openModal = React.useCallback((args?: OpenArgs) => {
-    setType(args?.type ?? "expense");
-    setTransaction(args?.transaction ?? null);
+    const dup = args?.duplicateFrom ?? null;
+    setType(dup?.type ?? args?.type ?? "expense");
+    setTransaction(dup ? null : (args?.transaction ?? null));
+    setDuplicateFrom(dup);
+    setSessionKey((k) => k + 1);
     setOpen(true);
   }, []);
 
@@ -47,7 +54,9 @@ export function TransactionModalProvider({
         accounts={accounts}
         categories={categories}
         transaction={transaction}
+        duplicateFrom={duplicateFrom}
         defaultType={type}
+        sessionKey={sessionKey}
       />
     </TransactionModalContext.Provider>
   );

@@ -25,7 +25,7 @@ func (r *CategoryRepository) List(ctx context.Context, userID string) ([]model.C
 	defer cancel()
 
 	const query = `
-		SELECT id::text, user_id::text, name, type, icon_name, created_at
+		SELECT id::text, user_id::text, name, type, expense_nature, icon_name, created_at
 		FROM public.categories
 		WHERE user_id = $1::uuid
 		ORDER BY type ASC, name ASC
@@ -40,7 +40,7 @@ func (r *CategoryRepository) List(ctx context.Context, userID string) ([]model.C
 	categories := make([]model.Category, 0)
 	for rows.Next() {
 		var c model.Category
-		if err := rows.Scan(&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.UserID, &c.Name, &c.Type, &c.ExpenseNature, &c.IconName, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan category: %w", err)
 		}
 		categories = append(categories, c)
@@ -57,14 +57,14 @@ func (r *CategoryRepository) Create(ctx context.Context, userID string, input mo
 	defer cancel()
 
 	const query = `
-		INSERT INTO public.categories (user_id, name, type, icon_name)
-		VALUES ($1::uuid, $2, $3, $4)
-		RETURNING id::text, user_id::text, name, type, icon_name, created_at
+		INSERT INTO public.categories (user_id, name, type, expense_nature, icon_name)
+		VALUES ($1::uuid, $2, $3, $4, $5)
+		RETURNING id::text, user_id::text, name, type, expense_nature, icon_name, created_at
 	`
 
 	var c model.Category
-	err := r.pool.QueryRow(ctx, query, userID, input.Name, string(input.Type), input.IconName).Scan(
-		&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt,
+	err := r.pool.QueryRow(ctx, query, userID, input.Name, string(input.Type), input.ExpenseNature, input.IconName).Scan(
+		&c.ID, &c.UserID, &c.Name, &c.Type, &c.ExpenseNature, &c.IconName, &c.CreatedAt,
 	)
 	if err != nil {
 		return model.Category{}, fmt.Errorf("create category: %w", err)
@@ -80,14 +80,15 @@ func (r *CategoryRepository) Update(ctx context.Context, userID, id string, inpu
 		UPDATE public.categories
 		SET name = $3,
 		    type = $4,
-		    icon_name = $5
+		    expense_nature = $5,
+		    icon_name = $6
 		WHERE id = $1::uuid AND user_id = $2::uuid
-		RETURNING id::text, user_id::text, name, type, icon_name, created_at
+		RETURNING id::text, user_id::text, name, type, expense_nature, icon_name, created_at
 	`
 
 	var c model.Category
-	err := r.pool.QueryRow(ctx, query, id, userID, input.Name, string(input.Type), input.IconName).Scan(
-		&c.ID, &c.UserID, &c.Name, &c.Type, &c.IconName, &c.CreatedAt,
+	err := r.pool.QueryRow(ctx, query, id, userID, input.Name, string(input.Type), input.ExpenseNature, input.IconName).Scan(
+		&c.ID, &c.UserID, &c.Name, &c.Type, &c.ExpenseNature, &c.IconName, &c.CreatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

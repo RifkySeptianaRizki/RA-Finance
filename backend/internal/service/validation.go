@@ -257,6 +257,16 @@ func ValidateAndNormalizeCategory(input model.CategoryInput) (model.CategoryInpu
 		return model.CategoryInput{}, repository.NewValidationError("Tipe kategori tidak valid.")
 	}
 
+	expenseNature := strings.TrimSpace(input.ExpenseNature)
+	if expenseNature == "" {
+		expenseNature = string(model.ExpenseNatureSpendingLimit)
+	} else if !model.ValidExpenseNature(expenseNature) {
+		return model.CategoryInput{}, repository.NewValidationError("Sifat pengeluaran tidak valid.")
+	}
+	if input.Type == model.CategoryKindIncome {
+		expenseNature = string(model.ExpenseNatureSpendingLimit)
+	}
+
 	icon := trimOptionalString(input.IconName)
 	if icon == nil {
 		def := "ellipsis"
@@ -264,9 +274,10 @@ func ValidateAndNormalizeCategory(input model.CategoryInput) (model.CategoryInpu
 	}
 
 	return model.CategoryInput{
-		Name:     name,
-		Type:     input.Type,
-		IconName: icon,
+		Name:          name,
+		Type:          input.Type,
+		ExpenseNature: expenseNature,
+		IconName:      icon,
 	}, nil
 }
 

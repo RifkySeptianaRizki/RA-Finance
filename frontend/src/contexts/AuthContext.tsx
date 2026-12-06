@@ -45,9 +45,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const syncSessionOnResume = () => {
+      if (document.visibilityState === "hidden") return;
+      void supabase.auth.getSession().catch(() => undefined);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) syncSessionOnResume();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", syncSessionOnResume);
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", syncSessionOnResume);
     };
   }, [queryClient]);
 

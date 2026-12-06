@@ -1,9 +1,10 @@
 import { apiRequest } from "./client";
-import type { Category, CategoryKind } from "@/types/database";
+import type { Category, CategoryKind, ExpenseNature } from "@/types/database";
 
 export interface CategoryInput {
   name: string;
   type: CategoryKind;
+  expense_nature?: ExpenseNature;
   icon_name: string;
 }
 
@@ -17,6 +18,10 @@ export function createCategory(input: CategoryInput): Promise<Category> {
     body: JSON.stringify({
       name: input.name.trim(),
       type: input.type,
+      expense_nature:
+        input.type === "income"
+          ? "spending_limit"
+          : (input.expense_nature ?? "spending_limit"),
       icon_name: input.icon_name || "ellipsis",
     }),
   });
@@ -31,6 +36,10 @@ export function updateCategory(
     body: JSON.stringify({
       name: input.name.trim(),
       type: input.type,
+      expense_nature:
+        input.type === "income"
+          ? "spending_limit"
+          : (input.expense_nature ?? "spending_limit"),
       icon_name: input.icon_name || "ellipsis",
     }),
   });

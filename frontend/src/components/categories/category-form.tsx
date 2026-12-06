@@ -1,7 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Loader2, Trash2 } from "lucide-react";
-import type { Category, CategoryKind } from "@/types/database";
+import { CalendarCheck, Gauge, Loader2, Trash2 } from "lucide-react";
+import type { Category, CategoryKind, ExpenseNature } from "@/types/database";
 import {
   useCreateCategory,
   useDeleteCategory,
@@ -26,6 +26,9 @@ export function CategoryForm({
   const [name, setName] = React.useState(initial?.name ?? "");
   const [type, setType] = React.useState<CategoryKind>(
     initial?.type ?? "expense",
+  );
+  const [expenseNature, setExpenseNature] = React.useState<ExpenseNature>(
+    initial?.expense_nature ?? "spending_limit",
   );
   const [icon, setIcon] = React.useState<string>(
     initial?.icon_name ?? CATEGORY_ICON_OPTIONS[0],
@@ -53,17 +56,26 @@ export function CategoryForm({
       return;
     }
 
+    const effectiveNature: ExpenseNature =
+      type === "expense" ? expenseNature : "spending_limit";
+
     await submitGuard.run(async () => {
       try {
         if (editing && initial) {
           await updateMutation.mutateAsync({
             id: initial.id,
-            input: { name: trimmed, type, icon_name: icon },
+            input: {
+              name: trimmed,
+              type,
+              expense_nature: effectiveNature,
+              icon_name: icon,
+            },
           });
         } else {
           await createMutation.mutateAsync({
             name: trimmed,
             type,
+            expense_nature: effectiveNature,
             icon_name: icon,
           });
         }
@@ -112,7 +124,7 @@ export function CategoryForm({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-5">
+    <form onSubmit={(e) => void submit(e)} className="space-y-4">
       <div className="space-y-2">
         <Label>Jenis</Label>
         <div className="flex gap-2">
@@ -141,6 +153,75 @@ export function CategoryForm({
           </Button>
         </div>
       </div>
+
+      {type === "expense" && (
+        <div className="space-y-2">
+          <Label>Sifat Pengeluaran</Label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setExpenseNature("spending_limit")}
+              aria-pressed={expenseNature === "spending_limit"}
+              className={cn(
+                "flex items-start gap-2.5 rounded-2xl border p-3 text-left transition-all",
+                expenseNature === "spending_limit"
+                  ? "border-primary/50 bg-primary/15 text-foreground shadow-[inset_0_1px_1px_rgba(255,255,255,0.18)]"
+                  : "border-white/15 bg-secondary/40 text-muted-foreground hover:border-white/25 hover:text-foreground",
+              )}
+            >
+              <span
+                className={cn(
+                  "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border",
+                  expenseNature === "spending_limit"
+                    ? "border-primary/40 bg-primary/20 text-primary"
+                    : "border-white/10 bg-white/[0.04] text-muted-foreground",
+                )}
+              >
+                <Gauge className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-foreground">
+                  Kebutuhan / Batas Jatah
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                  Pantau sisa anggaran harian/bulanan
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExpenseNature("fixed_bill")}
+              aria-pressed={expenseNature === "fixed_bill"}
+              className={cn(
+                "flex items-start gap-2.5 rounded-2xl border p-3 text-left transition-all",
+                expenseNature === "fixed_bill"
+                  ? "border-sky-400/50 bg-sky-500/15 text-foreground shadow-[inset_0_1px_1px_rgba(220,240,255,0.18)]"
+                  : "border-white/15 bg-secondary/40 text-muted-foreground hover:border-white/25 hover:text-foreground",
+              )}
+            >
+              <span
+                className={cn(
+                  "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border",
+                  expenseNature === "fixed_bill"
+                    ? "border-sky-400/40 bg-sky-500/20 text-sky-300"
+                    : "border-white/10 bg-white/[0.04] text-muted-foreground",
+                )}
+              >
+                <CalendarCheck className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-foreground">
+                  Kewajiban / Tagihan Tetap
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                  Pantau status terbayar &amp; pelunasan
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="cat-name">Nama kategori</Label>

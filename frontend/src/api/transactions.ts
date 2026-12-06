@@ -17,7 +17,7 @@ export interface TransactionInput {
 }
 
 export interface TransactionFilters {
-  range?: "month" | "all";
+  range?: "today" | "week" | "month" | "all";
   month?: number;
   year?: number;
   account_id?: string;

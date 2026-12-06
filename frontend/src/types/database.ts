@@ -8,6 +8,7 @@ export type AccountType =
 
 export type TransactionType = "income" | "expense" | "transfer";
 export type CategoryKind = "income" | "expense";
+export type ExpenseNature = "spending_limit" | "fixed_bill";
 
 export interface Account {
   id: string;
@@ -27,6 +28,7 @@ export interface Category {
   user_id: string;
   name: string;
   type: CategoryKind;
+  expense_nature: ExpenseNature;
   icon_name: string | null;
   created_at: string;
 }
@@ -45,7 +47,11 @@ export interface Transaction {
 }
 
 export type TransactionWithRelations = Transaction & {
-  category: Pick<Category, "id" | "name" | "icon_name" | "type"> | null;
+  category:
+    | (Pick<Category, "id" | "name" | "icon_name" | "type"> & {
+        expense_nature?: ExpenseNature;
+      })
+    | null;
   account: Pick<Account, "id" | "name" | "icon_name" | "color"> | null;
   to_account: Pick<Account, "id" | "name"> | null;
 };
@@ -59,7 +65,12 @@ export interface Budget {
 }
 
 export type BudgetWithSpend = Budget & {
-  category: Pick<Category, "id" | "name" | "icon_name" | "type"> | null;
+  expense_nature?: ExpenseNature;
+  category:
+    | (Pick<Category, "id" | "name" | "icon_name" | "type"> & {
+        expense_nature?: ExpenseNature;
+      })
+    | null;
   spent: number;
 };
 

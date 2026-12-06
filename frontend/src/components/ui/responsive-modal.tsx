@@ -40,7 +40,7 @@ export function ResponsiveModal({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           className={cn(
-            "max-h-[90vh] overflow-y-auto scrollbar-thin",
+            "max-h-[90vh] overflow-y-auto overscroll-contain scrollbar-thin",
             className,
           )}
         >
@@ -75,7 +75,7 @@ export function ResponsiveModal({
             <SheetDescription>{description}</SheetDescription>
           ) : null}
         </SheetHeader>
-        <div className="flex-1 overflow-y-auto scrollbar-thin px-5 pt-3 pb-[calc(2.25rem+env(safe-area-inset-bottom,0px))] sm:px-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain scrollbar-thin px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:px-6">
           {children}
         </div>
       </SheetContent>

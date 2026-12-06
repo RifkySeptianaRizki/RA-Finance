@@ -7,7 +7,14 @@ import {
   useCategories,
   useTransactions,
 } from "@/hooks/useFinanceQueries";
-import { formatIDR, formatPeriodRange } from "@/lib/format";
+import {
+  computeWeekWindow,
+  formatDate,
+  formatIDR,
+  formatPeriodRange,
+  formatWeekRange,
+  todayISO,
+} from "@/lib/format";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { Icon } from "@/components/icon";
 import {
@@ -22,11 +29,15 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type Range = "month" | "all";
+type Range = "today" | "week" | "month" | "all";
 
 export function TransactionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const range: Range = searchParams.get("range") === "all" ? "all" : "month";
+  const rawRange = searchParams.get("range");
+  const range: Range =
+    rawRange === "today" || rawRange === "week" || rawRange === "all"
+      ? rawRange
+      : "month";
   const paramAccount = searchParams.get("account") ?? "";
   const paramCategory = searchParams.get("category") ?? "";
 
@@ -60,7 +71,28 @@ export function TransactionsPage() {
     category_id: categoryFilter || undefined,
   });
 
-  const transactions = data?.items ?? [];
+  const todayDate = React.useMemo(() => {
+    void range;
+    return todayISO();
+  }, [range]);
+  const weekWindow = React.useMemo(() => {
+    void range;
+    return computeWeekWindow();
+  }, [range]);
+
+  const rawTransactions = data?.items ?? [];
+  const transactions = React.useMemo(() => {
+    if (range === "today") {
+      return rawTransactions.filter((t) => t.date === todayDate);
+    }
+    if (range === "week") {
+      return rawTransactions.filter(
+        (t) => t.date >= weekWindow.start && t.date <= weekWindow.end,
+      );
+    }
+    return rawTransactions;
+  }, [rawTransactions, range, todayDate, weekWindow]);
+
   const meta = data?.meta;
   const cycleStartDay = meta?.cycle_start_day ?? 1;
   const income = React.useMemo(
@@ -76,57 +108,96 @@ export function TransactionsPage() {
     debouncedSearch || typeFilter || accountFilter || categoryFilter,
   );
 
+  const buildRangeUrl = React.useCallback(
+    (target: Range) => {
+      const next = new URLSearchParams(searchParams);
+      if (target === "month") next.delete("range");
+      else next.set("range", target);
+      const qs = next.toString();
+      return qs ? `/transactions?${qs}` : "/transactions";
+    },
+    [searchParams],
+  );
+
+  const subtitleLabel =
+    range === "today"
+      ? `Hari ini · ${formatDate(todayDate)}`
+      : range === "week"
+        ? formatWeekRange(weekWindow.start, weekWindow.end)
+        : range === "month"
+          ? formatPeriodRange(
+              meta?.period_start,
+              meta?.period_end,
+              cycleStartDay,
+            )
+          : "Semua transaksi";
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Transaksi</h1>
         <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">
-          {range === "month"
-            ? formatPeriodRange(meta?.period_start, meta?.period_end, cycleStartDay)
-            : "Semua transaksi"}
+          {subtitleLabel}
         </p>
       </div>
 
-      {/* Liquid Glass 3D Range filter + Search */}
-      <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-3">
-        <div className="inline-flex shrink-0 rounded-full border border-white/20 bg-white/10 p-1 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
-          <FilterPill
-            to="/transactions"
-            label={cycleStartDay > 1 ? "Periode ini" : "Bulan ini"}
-            active={range === "month"}
-          />
-          <FilterPill
-            to="/transactions?range=all"
-            label="Semua"
-            active={range === "all"}
-          />
-        </div>
-
-        {/* Search input */}
-        <div className="relative min-w-0 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari catatan, kategori, dompet..."
-            className="h-10 md:h-9 w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-white/15 bg-white/5 pl-8 sm:pl-9 pr-7 sm:pr-8 text-base md:text-sm text-foreground placeholder:text-xs md:placeholder:text-xs placeholder:text-muted-foreground placeholder:text-ellipsis focus:border-primary/60 focus:outline-none"
-          />
+      {/* Search + Liquid Glass 3D Range filter + Dropdown filters */}
+      <div className="space-y-2.5 sm:space-y-3">
+        {/* Search input on top */}
+        <div className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 backdrop-blur-md transition-colors focus-within:border-primary/60">
+          <Search className="h-4 w-4 shrink-0 text-white/45" />
+          <div className="relative flex h-full min-w-0 flex-1 items-center">
+            {!search && (
+              <span className="pointer-events-none truncate text-xs font-normal text-white/40">
+                Cari catatan, kategori, dompet...
+              </span>
+            )}
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Cari transaksi"
+              className="absolute inset-0 h-full w-full min-w-0 bg-transparent text-base md:text-sm text-foreground outline-none"
+            />
+          </div>
           {search && (
             <button
               type="button"
               onClick={() => setSearch("")}
               aria-label="Hapus pencarian"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="shrink-0 text-white/50 transition-colors hover:text-foreground"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
-      </div>
 
-      {/* Compact Liquid Glass filter dropdowns — always single-row on mobile & desktop */}
-      <div className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+        {/* Liquid Glass 3D Range filter */}
+        <div className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-full border border-white/20 bg-white/10 p-1 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
+          <FilterPill
+            to={buildRangeUrl("today")}
+            label="Hari ini"
+            active={range === "today"}
+          />
+          <FilterPill
+            to={buildRangeUrl("week")}
+            label="Minggu ini"
+            active={range === "week"}
+          />
+          <FilterPill
+            to={buildRangeUrl("month")}
+            label={cycleStartDay > 1 ? "Periode ini" : "Bulan ini"}
+            active={range === "month"}
+          />
+          <FilterPill
+            to={buildRangeUrl("all")}
+            label="Semua"
+            active={range === "all"}
+          />
+        </div>
+
+        {/* Compact Liquid Glass filter dropdowns — always single-row on mobile & desktop */}
+        <div className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
         <Select
           value={typeFilter || "all"}
           onValueChange={(v) =>
@@ -229,6 +300,7 @@ export function TransactionsPage() {
             Reset
           </button>
         )}
+        </div>
       </div>
 
       {/* Summary of the visible set in 3D Liquid Glass Cards */}
@@ -262,11 +334,15 @@ export function TransactionsPage() {
           emptyLabel={
             hasExtraFilter
               ? "Tidak ada transaksi yang sesuai filter."
-              : range === "month"
-                ? cycleStartDay > 1
-                  ? "Belum ada transaksi pada periode ini."
-                  : "Belum ada transaksi bulan ini."
-                : "Belum ada transaksi. Tekan tombol + untuk mulai mencatat."
+              : range === "today"
+                ? "Belum ada transaksi hari ini."
+                : range === "week"
+                  ? "Belum ada transaksi minggu ini."
+                  : range === "month"
+                    ? cycleStartDay > 1
+                      ? "Belum ada transaksi pada periode ini."
+                      : "Belum ada transaksi bulan ini."
+                    : "Belum ada transaksi. Tekan tombol + untuk mulai mencatat."
           }
         />
       )}
@@ -287,7 +363,7 @@ function FilterPill({
     <Link
       to={to}
       className={cn(
-        "whitespace-nowrap rounded-full px-2.5 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all duration-200",
+        "flex items-center justify-center text-center whitespace-nowrap rounded-full px-1.5 sm:px-3.5 py-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wider transition-all duration-200",
         active
           ? "bg-primary text-slate-950 font-bold shadow-[0_4px_12px_rgba(194,241,60,0.35)]"
           : "text-white/70 hover:text-white hover:bg-white/10",

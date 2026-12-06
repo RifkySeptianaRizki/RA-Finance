@@ -8,9 +8,10 @@ import {
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { LogoMark, Logo } from "@/components/brand/logo";
+import { LogoMark } from "@/components/brand/logo";
 import { BottomNav } from "./nav-links";
 import { NotificationBell } from "./notification-bell";
+import { PullToRefresh } from "./pull-to-refresh";
 import { AccountMenuButton } from "./user-button";
 import { InstallPWAButton } from "@/components/pwa/install-pwa-button";
 import { useTransactionModal as useTxModal } from "@/components/transactions/transaction-modal-context";
@@ -245,12 +246,24 @@ export function AppShell({
           <div className="h-[env(safe-area-inset-top,0px)] bg-background md:hidden" />
 
           <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 px-3.5 pt-2.5 pb-1 bg-gradient-to-b from-background/65 via-background/20 to-transparent pointer-events-none md:hidden">
-            <header className="pointer-events-auto flex items-center justify-between rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-4 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.6),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
-              <div className="flex items-center gap-2">
-                <Logo markClassName="h-7 w-7" textClassName="text-base" />
-              </div>
+            <header className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-3.5 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.6),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
+              <Link
+                to="/"
+                className="flex min-w-0 flex-1 items-center gap-2.5"
+                aria-label="Beranda M-Finance"
+              >
+                <LogoMark className="h-7 w-7 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold leading-tight text-white">
+                    Halo, {userName(email, fullName)}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10.5px] leading-tight text-white/55">
+                    {dateInfo.fullDate}
+                  </p>
+                </div>
+              </Link>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex shrink-0 items-center gap-2">
                 <NotificationBell variant="mobile" />
 
                 <AccountMenuButton email={email} fullName={fullName} />
@@ -293,9 +306,11 @@ export function AppShell({
             </header>
           </div>
 
-          <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom,0px))] pt-3 md:px-8 md:pb-12 md:pt-4">
-            {children}
-          </main>
+          <PullToRefresh>
+            <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom,0px))] pt-6 md:px-8 md:pb-12 md:pt-7">
+              {children}
+            </main>
+          </PullToRefresh>
         </div>
       </div>
 

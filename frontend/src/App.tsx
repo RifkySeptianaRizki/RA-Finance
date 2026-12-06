@@ -1,6 +1,11 @@
 import * as React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { AuthProvider } from "@/contexts/AuthContext";
 import {
@@ -59,11 +64,47 @@ const queryClient = new QueryClient({
     },
     mutations: {
       retry: false,
+      networkMode: "always",
     },
   },
 });
 
 export function App() {
+  React.useEffect(() => {
+    const syncOnlineStatus = () => {
+      if (document.visibilityState === "hidden") return;
+      // Standalone PWAs may miss the browser `online` event on resume;
+      // resync from navigator.onLine so paused queries never stay stuck.
+      onlineManager.setOnline(
+        typeof navigator === "undefined" ? true : navigator.onLine !== false,
+      );
+    };
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      syncOnlineStatus();
+      if (event.persisted) {
+        focusManager.onFocus();
+      }
+    };
+
+    const onOnline = () => {
+      onlineManager.setOnline(true);
+      focusManager.onFocus();
+    };
+
+    document.addEventListener("visibilitychange", syncOnlineStatus);
+    window.addEventListener("focus", syncOnlineStatus);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      document.removeEventListener("visibilitychange", syncOnlineStatus);
+      window.removeEventListener("focus", syncOnlineStatus);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>

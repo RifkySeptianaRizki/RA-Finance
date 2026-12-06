@@ -1,9 +1,11 @@
+import { useMemo } from "react";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { Account, BudgetWithSpend } from "@/types/database";
 import { fetchDashboard } from "@/api/dashboard";
 import {
   createAccount,
@@ -59,6 +61,73 @@ export function useDashboard() {
     queryFn: fetchDashboard,
     staleTime: 1000 * 10,
   });
+}
+
+export interface UnallocatedBalanceSummary {
+  totalBalance: number;
+  remainingBudgets: number;
+  unallocatedBalance: number;
+  hasBudgets: boolean;
+  isDeficit: boolean;
+}
+
+const EMPTY_ACCOUNTS: readonly Pick<Account, "balance">[] = [];
+const EMPTY_BUDGETS: readonly Pick<
+  BudgetWithSpend,
+  "limit_amount" | "spent"
+>[] = [];
+
+export function computeUnallocatedBalance(
+  accounts: readonly Pick<Account, "balance">[],
+  budgets: readonly Pick<BudgetWithSpend, "limit_amount" | "spent">[],
+): UnallocatedBalanceSummary {
+  const totalBalance = accounts.reduce(
+    (sum, acc) => sum + (Number.isFinite(acc.balance) ? acc.balance : 0),
+    0,
+  );
+  const remainingBudgets = budgets.reduce((sum, budget) => {
+    const limit = Number.isFinite(budget.limit_amount)
+      ? budget.limit_amount
+      : 0;
+    const spent = Number.isFinite(budget.spent) ? budget.spent : 0;
+    return sum + Math.max(0, limit - spent);
+  }, 0);
+
+  const roundedUnallocated =
+    Math.round((totalBalance - remainingBudgets) * 100) / 100;
+  const unallocatedBalance =
+    Object.is(roundedUnallocated, -0) || Math.abs(roundedUnallocated) < 0.005
+      ? 0
+      : roundedUnallocated;
+
+  return {
+    totalBalance: Math.round(totalBalance * 100) / 100,
+    remainingBudgets: Math.round(remainingBudgets * 100) / 100,
+    unallocatedBalance,
+    hasBudgets: budgets.length > 0,
+    isDeficit: unallocatedBalance < 0,
+  };
+}
+
+export function useUnallocatedBalance(
+  accounts?: readonly Pick<Account, "balance">[],
+  budgets?: readonly Pick<BudgetWithSpend, "limit_amount" | "spent">[],
+): UnallocatedBalanceSummary {
+  const needsDashboard = accounts === undefined || budgets === undefined;
+  const { data: dashboard } = useQuery({
+    queryKey: queryKeys.dashboard,
+    queryFn: fetchDashboard,
+    staleTime: 1000 * 10,
+    enabled: needsDashboard,
+  });
+
+  const resolvedAccounts = accounts ?? dashboard?.accounts ?? EMPTY_ACCOUNTS;
+  const resolvedBudgets = budgets ?? dashboard?.budgets ?? EMPTY_BUDGETS;
+
+  return useMemo(
+    () => computeUnallocatedBalance(resolvedAccounts, resolvedBudgets),
+    [resolvedAccounts, resolvedBudgets],
+  );
 }
 
 export function useAccounts() {
@@ -357,9 +426,13 @@ export function useUpdateProfile() {
     mutationFn: async (input: ProfileInput) => {
       const updated = await updateProfile(input);
       // Keep Supabase Auth user_metadata in sync (best-effort)
-      await supabase.auth.updateUser({
-        data: { full_name: input.full_name ?? "" },
-      });
+      try {
+        await supabase.auth.updateUser({
+          data: { full_name: input.full_name ?? "" },
+        });
+      } catch {
+        // Non-fatal: primary profile update on backend already succeeded.
+      }
       return updated;
     },
     onSuccess: (prof) => {

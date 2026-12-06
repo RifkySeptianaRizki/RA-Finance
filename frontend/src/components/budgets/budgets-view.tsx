@@ -1,6 +1,10 @@
 import * as React from "react";
 import { Plus, Target } from "lucide-react";
-import type { BudgetWithSpend, Category } from "@/types/database";
+import type {
+  BudgetWithSpend,
+  Category,
+  ExpenseNature,
+} from "@/types/database";
 import { formatIDR, formatPeriodRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/icon";
@@ -93,7 +97,10 @@ export function BudgetsView({
             </div>
             <Progress
               value={Math.min(100, totalPct * 100)}
-              indicatorClassName={totalPct >= 0.9 ? "bg-rose-500" : "bg-primary"}
+              className="h-2 bg-white/[0.08]"
+              indicatorClassName={
+                totalPct >= 0.9 ? "bg-rose-500/85" : "bg-primary/85"
+              }
             />
           </div>
 
@@ -133,10 +140,96 @@ function BudgetRow({
   budget: BudgetWithSpend;
   onClick: () => void;
 }) {
-  const pct = budget.limit_amount > 0 ? budget.spent / budget.limit_amount : 0;
-  const near = pct >= 0.9;
-  const over = budget.spent > budget.limit_amount;
-  const remaining = budget.limit_amount - budget.spent;
+  const nature: ExpenseNature =
+    budget.expense_nature ??
+    budget.category?.expense_nature ??
+    "spending_limit";
+  const isFixedBill = nature === "fixed_bill";
+  const limit = budget.limit_amount;
+  const spent = budget.spent;
+  const pct = limit > 0 ? spent / limit : 0;
+  const remaining = limit - spent;
+
+  // Spending-limit thresholds: green (<80%) -> yellow (>=80%) -> red (>100%)
+  const over = !isFixedBill && spent > limit;
+  const near = !isFixedBill && !over && pct >= 0.8;
+
+  // Fixed-bill states: unpaid (0), partial (0 < spent < limit), paid (>= limit)
+  const billPaid = isFixedBill && spent >= limit;
+  const billPartial = isFixedBill && spent > 0 && spent < limit;
+  const billUnpaid = isFixedBill && spent <= 0;
+
+  const iconTone = isFixedBill
+    ? billPaid
+      ? "border-primary/30 bg-primary/15 text-primary"
+      : billPartial
+        ? "border-sky-400/35 bg-sky-500/15 text-sky-300"
+        : "border-white/15 bg-white/[0.06] text-white/65"
+    : over
+      ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
+      : near
+        ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
+        : "border-primary/25 bg-primary/15 text-primary";
+
+  const badgeTone = isFixedBill
+    ? billPaid
+      ? "border-primary/35 bg-primary/15 text-primary"
+      : billPartial
+        ? "border-sky-400/35 bg-sky-500/15 text-sky-300"
+        : "border-white/15 bg-white/[0.06] text-white/65"
+    : over
+      ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
+      : near
+        ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
+        : "border-primary/35 bg-primary/15 text-primary";
+
+  const badgeLabel = isFixedBill
+    ? billPaid
+      ? "Lunas · 100%"
+      : billUnpaid
+        ? "Belum dibayar"
+        : `${Math.round(pct * 100)}%`
+    : `${Math.round(pct * 100)}%`;
+
+  const barValue = isFixedBill
+    ? billUnpaid
+      ? 0
+      : Math.min(100, pct * 100)
+    : Math.min(100, pct * 100);
+
+  const barIndicatorClass = isFixedBill
+    ? billPaid
+      ? "bg-primary/85"
+      : billPartial
+        ? "bg-sky-400/80"
+        : "bg-white/20"
+    : over
+      ? "bg-rose-500/85"
+      : near
+        ? "bg-amber-400/80"
+        : "bg-primary/85";
+
+  const statusText = isFixedBill
+    ? billPaid
+      ? `Lunas • Terbayar ${formatIDR(spent)}`
+      : billPartial
+        ? `Terbayar ${formatIDR(spent)} • Kurang ${formatIDR(limit - spent)}`
+        : "Belum dibayar"
+    : over
+      ? `Melebihi batas ${formatIDR(spent - limit)}`
+      : `Sisa ${formatIDR(remaining)}`;
+
+  const statusTone = isFixedBill
+    ? billPaid
+      ? "text-primary"
+      : billPartial
+        ? "text-sky-300"
+        : "text-white/60"
+    : over
+      ? "text-rose-400"
+      : near
+        ? "text-amber-300"
+        : "text-white/80";
 
   return (
     <button
@@ -147,11 +240,7 @@ function BudgetRow({
         <span
           className={cn(
             "flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border shadow-sm transition-transform group-hover:scale-105",
-            over
-              ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
-              : near
-                ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
-                : "border-primary/25 bg-primary/15 text-primary",
+            iconTone,
           )}
         >
           <Icon
@@ -164,39 +253,35 @@ function BudgetRow({
             {budget.category?.name ?? "Kategori"}
           </p>
           <p className="mt-0.5 truncate text-xs text-white/70 tabular-nums">
-            {formatIDR(budget.spent)}{" "}
-            <span className="text-white/40">
-              / {formatIDR(budget.limit_amount)}
-            </span>
+            {formatIDR(spent)}{" "}
+            <span className="text-white/40">/ {formatIDR(limit)}</span>
           </p>
         </div>
         <span
           className={cn(
             "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums border",
-            over
-              ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
-              : near
-                ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
-                : "border-primary/35 bg-primary/15 text-primary",
+            badgeTone,
           )}
         >
-          {Math.round(pct * 100)}%
+          {badgeLabel}
         </span>
       </div>
 
       <Progress
-        value={Math.min(100, pct * 100)}
-        indicatorClassName={
-          over ? "bg-rose-500" : near ? "bg-amber-400" : "bg-primary"
-        }
+        value={barValue}
+        className="h-1.5 bg-white/[0.08]"
+        indicatorClassName={barIndicatorClass}
       />
 
-      <div className="mt-2.5 flex items-center justify-between text-xs font-semibold">
-        <span className={over ? "text-rose-400" : "text-white/80"}>
-          {over
-            ? `Melebihi ${formatIDR(Math.abs(remaining))}`
-            : `Sisa ${formatIDR(remaining)}`}
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className={cn("min-w-0 truncate", statusTone)}>
+          {statusText}
         </span>
+        {isFixedBill && (
+          <span className="shrink-0 rounded-full border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+            Kewajiban Tetap
+          </span>
+        )}
       </div>
     </button>
   );

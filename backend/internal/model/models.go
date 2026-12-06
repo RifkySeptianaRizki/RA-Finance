@@ -55,6 +55,22 @@ func ValidCategoryKind(k CategoryKind) bool {
 	}
 }
 
+type ExpenseNature string
+
+const (
+	ExpenseNatureSpendingLimit ExpenseNature = "spending_limit"
+	ExpenseNatureFixedBill     ExpenseNature = "fixed_bill"
+)
+
+func ValidExpenseNature(n string) bool {
+	switch ExpenseNature(n) {
+	case ExpenseNatureSpendingLimit, ExpenseNatureFixedBill:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account mirrors public.accounts (plus optional computed tx_count).
 type Account struct {
 	ID            string      `json:"id"`
@@ -71,12 +87,13 @@ type Account struct {
 
 // Category mirrors public.categories.
 type Category struct {
-	ID        string       `json:"id"`
-	UserID    string       `json:"user_id"`
-	Name      string       `json:"name"`
-	Type      CategoryKind `json:"type"`
-	IconName  *string      `json:"icon_name"`
-	CreatedAt time.Time    `json:"created_at"`
+	ID            string       `json:"id"`
+	UserID        string       `json:"user_id"`
+	Name          string       `json:"name"`
+	Type          CategoryKind `json:"type"`
+	ExpenseNature string       `json:"expense_nature"`
+	IconName      *string      `json:"icon_name"`
+	CreatedAt     time.Time    `json:"created_at"`
 }
 
 // Transaction mirrors public.transactions.
@@ -94,10 +111,11 @@ type Transaction struct {
 }
 
 type TransactionCategoryRel struct {
-	ID       string       `json:"id"`
-	Name     string       `json:"name"`
-	IconName *string      `json:"icon_name"`
-	Type     CategoryKind `json:"type"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	IconName      *string      `json:"icon_name"`
+	Type          CategoryKind `json:"type"`
+	ExpenseNature string       `json:"expense_nature,omitempty"`
 }
 
 type TransactionAccountRel struct {
@@ -130,8 +148,9 @@ type Budget struct {
 
 type BudgetWithSpend struct {
 	Budget
-	Category *TransactionCategoryRel `json:"category"`
-	Spent    float64                 `json:"spent"`
+	ExpenseNature string                  `json:"expense_nature"`
+	Category      *TransactionCategoryRel `json:"category"`
+	Spent         float64                 `json:"spent"`
 }
 
 type DashboardSeriesPoint struct {
@@ -215,9 +234,10 @@ type BudgetUpdateInput struct {
 }
 
 type CategoryInput struct {
-	Name     string       `json:"name"`
-	Type     CategoryKind `json:"type"`
-	IconName *string      `json:"icon_name"`
+	Name          string       `json:"name"`
+	Type          CategoryKind `json:"type"`
+	ExpenseNature string       `json:"expense_nature"`
+	IconName      *string      `json:"icon_name"`
 }
 
 type ProfileInput struct {

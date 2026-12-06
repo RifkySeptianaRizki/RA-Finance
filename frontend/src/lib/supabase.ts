@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { createTimeoutFetch } from "@/lib/fetch-with-timeout";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -17,6 +18,9 @@ export const supabase = createClient(
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+    },
+    global: {
+      fetch: createTimeoutFetch(12_000),
     },
   },
 );

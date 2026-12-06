@@ -150,9 +150,22 @@ function CategoryCard({
         <p className="truncate text-sm sm:text-[15px] font-semibold text-foreground group-hover:text-primary transition-colors">
           {category.name}
         </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {category.type === "expense" ? "Pengeluaran" : "Pemasukan"}
-        </p>
+        {category.type === "expense" ? (
+          <span
+            className={cn(
+              "mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+              category.expense_nature === "fixed_bill"
+                ? "border-sky-400/30 bg-sky-500/10 text-sky-300"
+                : "border-white/10 bg-white/[0.04] text-muted-foreground",
+            )}
+          >
+            {category.expense_nature === "fixed_bill"
+              ? "Pengeluaran • Kewajiban Tetap"
+              : "Pengeluaran • Batas Jatah"}
+          </span>
+        ) : (
+          <p className="mt-0.5 text-xs text-muted-foreground">Pemasukan</p>
+        )}
       </div>
     </button>
   );
