@@ -240,24 +240,26 @@ export function AppShell({
       {/* ============ MAIN COLUMN ============ */}
       <div className="min-w-0 transition-all duration-300 dynamic-sidebar-padding">
         <div className="main-column min-w-0">
-          {/* Opaque black status-bar backdrop so scrolled content never bleeds behind notch/battery/signal */}
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-black md:hidden" />
-          <div className="h-[env(safe-area-inset-top,0px)] bg-black md:hidden" />
+          {/* Opaque web-background (#121212) status-bar backdrop so scrolled content never bleeds behind notch/battery/signal */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-background md:hidden" />
+          <div className="h-[env(safe-area-inset-top,0px)] bg-background md:hidden" />
 
-          <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex items-center justify-between border-b border-white/10 bg-[#121212] px-4 pt-3 pb-2.5 md:hidden shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
-            <div className="flex items-center gap-2">
-              <Logo markClassName="h-7 w-7" textClassName="text-base" />
-            </div>
+          <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 px-3.5 pt-2.5 pb-1 bg-gradient-to-b from-background/65 via-background/20 to-transparent pointer-events-none md:hidden">
+            <header className="pointer-events-auto flex items-center justify-between rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-4 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.6),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
+              <div className="flex items-center gap-2">
+                <Logo markClassName="h-7 w-7" textClassName="text-base" />
+              </div>
 
-            <div className="flex items-center gap-2.5">
-              <NotificationBell variant="mobile" />
+              <div className="flex items-center gap-2.5">
+                <NotificationBell variant="mobile" />
 
-              <AccountMenuButton email={email} fullName={fullName} />
-            </div>
-          </header>
+                <AccountMenuButton email={email} fullName={fullName} />
+              </div>
+            </header>
+          </div>
 
-          <div className="hidden md:block sticky top-0 z-40 px-8 pt-3.5 pb-1 bg-gradient-to-b from-background via-background/85 to-transparent pointer-events-none">
-            <header className="pointer-events-auto flex items-center justify-between rounded-3xl border border-white/[0.08] bg-[#141514]/80 px-4 py-2 backdrop-blur-xl shadow-[0_8px_32px_0_rgba(0,0,0,0.36)] ring-1 ring-white/5">
+          <div className="hidden md:block sticky top-0 z-40 px-8 pt-3.5 pb-1 bg-gradient-to-b from-background/65 via-background/20 to-transparent pointer-events-none">
+            <header className="pointer-events-auto flex items-center justify-between rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-4 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -291,7 +293,7 @@ export function AppShell({
             </header>
           </div>
 
-          <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom,0px))] pt-4 md:px-8 md:pb-12 md:pt-4">
+          <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom,0px))] pt-3 md:px-8 md:pb-12 md:pt-4">
             {children}
           </main>
         </div>
