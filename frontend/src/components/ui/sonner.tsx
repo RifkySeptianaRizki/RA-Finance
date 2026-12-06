@@ -17,13 +17,13 @@ export function Toaster(props: ToasterProps) {
       closeButton
       visibleToasts={2}
       gap={10}
-      offset={{ top: 16, right: 16 }}
-      mobileOffset={{ top: 16, right: 16 }}
+      offset={{ top: 82, right: 32 }}
+      mobileOffset={{ top: 76, right: 16 }}
       duration={TOAST_DURATION_MS}
       swipeDirections={["top", "right"]}
       className="z-[100]"
       style={{
-        top: "calc(env(safe-area-inset-top, 0px) + 16px)",
+        top: "calc(env(safe-area-inset-top, 0px) + 76px)",
         right: "16px",
         left: "auto",
         zIndex: 100,

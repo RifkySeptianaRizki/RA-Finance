@@ -155,10 +155,10 @@
   }
 }
 
-/* Pin Sonner toast container strictly to top-right with iOS safe-area offset */
+/* Pin Sonner toast container strictly below the floating navbar with iOS safe-area offset */
 [data-sonner-toaster][data-x-position="right"] {
   position: fixed !important;
-  top: calc(env(safe-area-inset-top, 0px) + 16px) !important;
+  top: calc(env(safe-area-inset-top, 0px) + 76px) !important;
   right: 16px !important;
   left: auto !important;
   bottom: auto !important;
@@ -167,6 +167,13 @@
   transform: none !important;
   z-index: 100 !important;
   pointer-events: auto !important;
+}
+
+@media (min-width: 768px) {
+  [data-sonner-toaster][data-x-position="right"] {
+    top: 82px !important;
+    right: 32px !important;
+  }
 }
 
 [data-sonner-toaster][data-x-position="right"] [data-sonner-toast] {
