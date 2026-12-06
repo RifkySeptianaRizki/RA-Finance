@@ -54,8 +54,9 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
+    min-height: 100%;
   }
 
   /* Hide scrollbars globally across ALL elements while retaining scrolling functionality */
@@ -75,8 +76,9 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
+    min-height: 100dvh;
   }
 
   @media (max-width: 767px) {
@@ -125,6 +127,22 @@
 
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  @keyframes loading-sweep {
+    0% {
+      transform: translateX(-110%);
+    }
+    50% {
+      transform: translateX(95%);
+    }
+    100% {
+      transform: translateX(220%);
+    }
+  }
+
+  .animate-loading-sweep {
+    animation: loading-sweep 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 }
 

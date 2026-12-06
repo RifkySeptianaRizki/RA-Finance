@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -6,6 +7,7 @@ import {
   useProfile,
 } from "@/hooks/useFinanceQueries";
 import { AppShell } from "@/components/layout/app-shell";
+import { Skeleton } from "@/components/ui/skeleton";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { TransactionModalProvider } from "@/components/transactions/transaction-modal-context";
 
@@ -25,7 +27,17 @@ export function DashboardLayout() {
     <NotificationProvider>
       <TransactionModalProvider accounts={accounts} categories={categories}>
         <AppShell email={user?.email ?? "Pengguna"} fullName={fullName}>
-          <Outlet />
+          <React.Suspense
+            fallback={
+              <div className="mx-auto w-full max-w-3xl space-y-5 py-4">
+                <Skeleton className="h-10 w-44 rounded-2xl" />
+                <Skeleton className="h-44 w-full rounded-3xl" />
+                <Skeleton className="h-32 w-full rounded-3xl" />
+              </div>
+            }
+          >
+            <Outlet />
+          </React.Suspense>
         </AppShell>
       </TransactionModalProvider>
     </NotificationProvider>

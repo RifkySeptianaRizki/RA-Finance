@@ -29,7 +29,51 @@
     />
   </head>
   <body class="font-sans antialiased no-scrollbar">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        style="
+          min-height: 100dvh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          background: #0a0c0a;
+          color: #fafafa;
+          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        "
+      >
+        <div
+          style="
+            width: 88px;
+            height: 88px;
+            border-radius: 28px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 20px 50px -12px rgba(0,0,0,0.8);
+          "
+        >
+          <div
+            style="
+              width: 52px;
+              height: 52px;
+              border-radius: 9999px;
+              background: linear-gradient(180deg, #d2ff4d 0%, #c2f13c 50%, #0f2e08 100%);
+              border: 1px solid rgba(255, 255, 255, 0.3);
+              box-shadow: inset 0 2px 5px rgba(255,255,255,0.7), 0 0 24px rgba(194,241,60,0.4);
+            "
+          ></div>
+        </div>
+        <div style="margin-top: 18px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">
+          M<span style="color: #c2f13c;">·</span>Finance
+        </div>
+        <div style="margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.55);">
+          Menyiapkan ruang keuanganmu...
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -7,8 +7,8 @@ import {
   ProtectedRoute,
   PublicOnlyRoute,
 } from "@/components/auth/ProtectedRoute";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
+import { AppLoadingScreen } from "@/components/brand/app-loading-screen";
 import { AuthLayout } from "@/pages/AuthLayout";
 import { DashboardLayout } from "@/pages/DashboardLayout";
 
@@ -44,16 +44,6 @@ const SettingsPage = React.lazy(() =>
   import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
 
-function PageSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 py-4">
-      <Skeleton className="h-10 w-44 rounded-2xl" />
-      <Skeleton className="h-44 w-full rounded-3xl" />
-      <Skeleton className="h-32 w-full rounded-3xl" />
-    </div>
-  );
-}
-
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -78,7 +68,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <React.Suspense fallback={<PageSkeleton />}>
+          <React.Suspense fallback={<AppLoadingScreen />}>
             <Routes>
               {/* Public auth routes */}
               <Route element={<PublicOnlyRoute />}>

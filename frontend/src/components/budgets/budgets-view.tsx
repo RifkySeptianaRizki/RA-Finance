@@ -56,7 +56,7 @@ export function BudgetsView({
       </div>
 
       {budgets.length === 0 ? (
-        <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-white/10 via-white/5 to-white/[0.02] flex flex-col items-center gap-3 px-6 py-12 text-center backdrop-blur-xl shadow-xl">
+        <div className="relative overflow-hidden rounded-3xl border border-white/[0.12] bg-[#141614]/85 bg-gradient-to-br from-white/[0.06] via-white/[0.02] to-transparent flex flex-col items-center gap-3 px-6 py-12 text-center backdrop-blur-md shadow-[0_12px_32px_-8px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.14)]">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/30 bg-primary/20 text-primary">
             <Target className="h-7 w-7" />
           </span>
@@ -79,7 +79,7 @@ export function BudgetsView({
         </div>
       ) : (
         <>
-          <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-white/10 via-white/5 to-white/[0.02] p-4 sm:p-5 backdrop-blur-xl shadow-[0_8px_24px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)]">
+          <div className="relative overflow-hidden rounded-3xl border border-white/[0.12] bg-[#141614]/85 bg-gradient-to-br from-white/[0.06] via-white/[0.02] to-transparent p-4 sm:p-5 backdrop-blur-md shadow-[0_12px_32px_-8px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.14)]">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-white/60">
                 Total terpakai
@@ -141,7 +141,7 @@ function BudgetRow({
   return (
     <button
       onClick={onClick}
-      className="group relative overflow-hidden w-full rounded-3xl border border-white/15 bg-gradient-to-br from-white/10 via-white/5 to-white/[0.02] p-4 sm:p-5 backdrop-blur-xl shadow-[0_8px_24px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] text-left transition-all duration-200 hover:border-primary/50 hover:from-white/15 active:scale-[0.98]"
+      className="group relative overflow-hidden w-full rounded-3xl border border-white/[0.12] bg-[#141614]/85 bg-gradient-to-br from-white/[0.06] via-white/[0.02] to-transparent p-4 sm:p-5 backdrop-blur-md shadow-[0_12px_32px_-8px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.14)] text-left transition-all duration-200 hover:border-primary/45 hover:bg-[#191c19]/90 active:scale-[0.98]"
     >
       <div className="mb-2.5 flex items-center gap-3">
         <span
@@ -174,10 +174,10 @@ function BudgetRow({
           className={cn(
             "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums border",
             over
-              ? "border-rose-500/40 bg-[#2b1016] text-rose-400"
+              ? "border-rose-500/35 bg-rose-500/15 text-rose-400"
               : near
-                ? "border-amber-400/40 bg-[#2b200c] text-amber-300"
-                : "border-primary/40 bg-[#1a2812] text-primary",
+                ? "border-amber-400/35 bg-amber-400/15 text-amber-300"
+                : "border-primary/35 bg-primary/15 text-primary",
           )}
         >
           {Math.round(pct * 100)}%
