@@ -240,7 +240,11 @@ export function AppShell({
       {/* ============ MAIN COLUMN ============ */}
       <div className="min-w-0 transition-all duration-300 dynamic-sidebar-padding">
         <div className="main-column min-w-0">
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#121212]/90 px-4 pb-2.5 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] backdrop-blur-xl md:hidden shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
+          {/* Opaque black status-bar backdrop so scrolled content never bleeds behind notch/battery/signal */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-black md:hidden" />
+          <div className="h-[env(safe-area-inset-top,0px)] bg-black md:hidden" />
+
+          <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex items-center justify-between border-b border-white/10 bg-[#121212] px-4 pt-3 pb-2.5 md:hidden shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
             <div className="flex items-center gap-2">
               <Logo markClassName="h-7 w-7" textClassName="text-base" />
             </div>

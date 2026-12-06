@@ -172,12 +172,12 @@ function BudgetRow({
         </div>
         <span
           className={cn(
-            "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums border border-white/10 backdrop-blur-md",
+            "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums border",
             over
-              ? "border-rose-500/30 bg-rose-500/20 text-rose-400"
+              ? "border-rose-500/40 bg-[#2b1016] text-rose-400"
               : near
-                ? "border-amber-500/30 bg-amber-500/20 text-amber-400"
-                : "border-primary/30 bg-primary/20 text-primary",
+                ? "border-amber-400/40 bg-[#2b200c] text-amber-300"
+                : "border-primary/40 bg-[#1a2812] text-primary",
           )}
         >
           {Math.round(pct * 100)}%
