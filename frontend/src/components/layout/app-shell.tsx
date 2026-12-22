@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePrefetchRoute } from "@/hooks/useFinanceQueries";
 import { LogoMark } from "@/components/brand/logo";
 import { BottomNav } from "./nav-links";
 import { NotificationBell } from "./notification-bell";
@@ -82,6 +83,7 @@ export function AppShell({
 }) {
   const { open } = useTxModal();
   const { signOut } = useAuth();
+  const prefetchRoute = usePrefetchRoute();
   const navigate = useNavigate();
   const [panelOpen, setPanelOpen] = React.useState(true);
   const { pathname } = useLocation();
@@ -121,6 +123,8 @@ export function AppShell({
               <Link
                 key={item.href}
                 to={item.href}
+                onPointerEnter={() => prefetchRoute(item.href)}
+                onFocus={() => prefetchRoute(item.href)}
                 className={cn(
                   "group relative mb-2 flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200",
                   active
@@ -172,7 +176,7 @@ export function AppShell({
           <div className="relative z-10 flex h-full flex-col">
             <div className="flex items-center justify-between px-4 pt-6 pb-3">
               <h2 className="text-base font-extrabold tracking-tight">
-                M<span className="text-primary">·</span>Finance
+                RA<span className="text-primary">·</span>Finance
               </h2>
               <button
                 type="button"
@@ -191,6 +195,8 @@ export function AppShell({
                   <Link
                     key={item.href}
                     to={item.href}
+                    onPointerEnter={() => prefetchRoute(item.href)}
+                    onFocus={() => prefetchRoute(item.href)}
                     className={cn(
                       "flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition-all duration-200 backdrop-blur-md",
                       active
@@ -250,7 +256,7 @@ export function AppShell({
               <Link
                 to="/"
                 className="flex min-w-0 flex-1 items-center gap-2.5"
-                aria-label="Beranda M-Finance"
+                aria-label="Beranda RA Finance"
               >
                 <LogoMark className="h-7 w-7 shrink-0" />
                 <div className="min-w-0 flex-1">

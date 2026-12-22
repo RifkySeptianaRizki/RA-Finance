@@ -1,26 +1,30 @@
 import { AuthForm } from "@/components/auth/auth-form";
+import { LogoMark } from "@/components/brand/logo";
 
 export function SignupPage() {
   return (
-    <div>
-      <div className="relative mx-auto mb-5 flex h-24 w-24 items-center justify-center">
-        <div className="absolute inset-0 rounded-full bg-primary/25 blur-2xl animate-pulse" />
-        <div className="relative h-20 w-20 rounded-full bg-gradient-to-b from-[#d2ff4d] via-primary to-[#0f2e08] shadow-[inset_0_4px_10px_rgba(255,255,255,0.7),inset_0_-8px_16px_rgba(0,0,0,0.85),0_12px_28px_rgba(0,0,0,0.7)] border border-white/30 flex items-center justify-center overflow-hidden">
-          <div className="absolute top-2 left-4 h-4 w-7 rounded-full bg-white/50 blur-[2px]" />
-          <div className="absolute bottom-1 right-2 h-6 w-10 rounded-full bg-black/60 blur-[3px]" />
+    <div className="flex flex-1 flex-col justify-between">
+      <div className="flex flex-1 items-start justify-center pt-[14dvh] md:pt-5 pb-8">
+        <div className="flex items-center justify-center gap-3.5">
+          <LogoMark className="h-14 w-14 rounded-2xl" />
+          <span className="font-brand text-[36px] sm:text-[40px] leading-none tracking-wide text-[#C2F13C]">
+            finance
+          </span>
         </div>
       </div>
 
-      <div className="mb-6 space-y-1.5 text-center">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-          Buat Akun Baru?
-        </h1>
-        <p className="text-xs sm:text-sm text-white/60 mx-auto">
-          Daftar untuk kelola keuanganmu.
-        </p>
-      </div>
+      <div className="pb-2 md:pb-0">
+        <div className="mb-5 text-left">
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#FAFAFA]">
+            Buat Akun RA Finance
+          </h1>
+          <p className="mt-1 text-[13px] text-white/50">
+            Daftar gratis untuk mulai kelola keuanganmu.
+          </p>
+        </div>
 
-      <AuthForm mode="signup" />
+        <AuthForm mode="signup" />
+      </div>
     </div>
   );
 }

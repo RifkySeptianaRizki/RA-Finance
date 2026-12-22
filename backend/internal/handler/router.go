@@ -52,6 +52,7 @@ func NewRouter(
 			protected.Get("/accounts", h.ListAccounts)
 			protected.Post("/accounts", h.CreateAccount)
 			protected.Put("/accounts/{id}", h.UpdateAccount)
+			protected.Patch("/accounts/{id}/archive", h.ArchiveAccount)
 			protected.Delete("/accounts/{id}", h.DeleteAccount)
 
 			protected.Get("/transactions", h.ListTransactions)

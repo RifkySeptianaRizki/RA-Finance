@@ -1,20 +1,18 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Loader2, Trash2 } from "lucide-react";
+import { Archive, Loader2, Trash2 } from "lucide-react";
 import type { Account, AccountType } from "@/types/database";
 import {
+  useArchiveAccount,
   useCreateAccount,
   useDeleteAccount,
   useUpdateAccount,
 } from "@/hooks/useFinanceQueries";
 import { useSubmitGuard } from "@/hooks/use-submit-guard";
-import {
-  ACCOUNT_TYPE_OPTIONS,
-  ACCOUNT_TYPE_META,
-  ACCOUNT_COLORS,
-} from "@/lib/constants";
+import { ACCOUNT_TYPE_OPTIONS, ACCOUNT_TYPE_META } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { formatIDR } from "@/lib/format";
+import { AnimatedCurrency } from "@/components/ui/animated-currency";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,19 +44,18 @@ export function AccountForm({
   const [icon, setIcon] = React.useState<string>(
     initial?.icon_name ?? ACCOUNT_TYPE_META.cash.icon,
   );
-  const [color, setColor] = React.useState<string>(
-    initial?.color ?? ACCOUNT_COLORS[0],
-  );
   const [balance, setBalance] = React.useState<number>(initial?.balance ?? 0);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   const createMutation = useCreateAccount();
   const updateMutation = useUpdateAccount();
+  const archiveMutation = useArchiveAccount();
   const deleteMutation = useDeleteAccount();
   const submitGuard = useSubmitGuard();
   const pending =
     createMutation.isPending ||
     updateMutation.isPending ||
+    archiveMutation.isPending ||
     deleteMutation.isPending;
 
   const iconTouched = React.useRef(Boolean(initial?.icon_name));
@@ -66,6 +63,8 @@ export function AccountForm({
     setType(next);
     if (!iconTouched.current) setIcon(ACCOUNT_TYPE_META[next].icon);
   }
+
+  const autoColor = ACCOUNT_TYPE_META[type].color;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -98,7 +97,7 @@ export function AccountForm({
               account_number: accountNumber.trim() || null,
               type,
               icon_name: icon,
-              color,
+              color: autoColor,
             },
           });
         } else {
@@ -107,7 +106,7 @@ export function AccountForm({
             account_number: accountNumber.trim() || null,
             type,
             icon_name: icon,
-            color,
+            color: autoColor,
             balance,
           });
         }
@@ -124,6 +123,29 @@ export function AccountForm({
       } catch (err) {
         submitGuard.handleError(err);
         toast.error("Gagal Menyimpan", {
+          ...submitGuard.toastProps("acc-form-toast"),
+          description:
+            err instanceof Error
+              ? err.message
+              : "Koneksi bermasalah. Coba lagi sebentar.",
+        });
+      }
+    });
+  }
+
+  async function onArchive() {
+    if (!initial || !submitGuard.canAttempt()) return;
+    await submitGuard.run(async () => {
+      try {
+        await archiveMutation.mutateAsync(initial.id);
+        toast.success("Dompet Diarsipkan", {
+          id: "acc-form-toast",
+          description: `Dompet "${initial.name}" diarsipkan tanpa menghapus riwayat transaksi.`,
+        });
+        onSuccess?.();
+      } catch (err) {
+        submitGuard.handleError(err);
+        toast.error("Gagal Mengarsipkan", {
           ...submitGuard.toastProps("acc-form-toast"),
           description:
             err instanceof Error
@@ -182,79 +204,114 @@ export function AccountForm({
   }, []);
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-5">
-      <div className="flex items-center gap-3 rounded-2xl bg-secondary/40 p-4">
-        <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
-          style={{ backgroundColor: `${color}22`, color }}
-        >
-          <Icon name={icon} className="h-6 w-6" />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{name || "Nama dompet"}</p>
-          <p className="text-xs text-muted-foreground">
-            {ACCOUNT_TYPE_META[type].label}
-          </p>
+    <form onSubmit={(e) => void submit(e)} className="space-y-4">
+      {/* Compact Live Preview */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10"
+            style={{ backgroundColor: `${autoColor}22`, color: autoColor }}
+          >
+            <Icon name={icon} className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white">
+              {name.trim() || "Nama dompet"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {ACCOUNT_TYPE_META[type].label}
+              {accountNumber.trim() ? ` · ${accountNumber.trim()}` : ""}
+            </p>
+          </div>
         </div>
+        {editing && initial && (
+          <div className="shrink-0 text-right">
+            <p className="text-[10.5px] text-muted-foreground">Saldo</p>
+            <p className="text-sm font-bold text-white tabular-nums">
+              <AnimatedCurrency value={initial.balance} />
+            </p>
+          </div>
+        )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="acc-name">Nama dompet</Label>
-        <Input
-          id="acc-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="mis. BCA, GoPay, Dompet"
-          maxLength={60}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="acc-number">Nomor Rekening / E-Wallet (opsional)</Label>
-        <Input
-          id="acc-number"
-          value={accountNumber}
-          onChange={(e) => setAccountNumber(e.target.value)}
-          placeholder="mis. 1234567890 / 08123456789"
-          maxLength={60}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label>Jenis</Label>
-        <Select
-          value={type}
-          onValueChange={(v) => onTypeChange(v as AccountType)}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ACCOUNT_TYPE_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                <span className="flex items-center gap-2">
-                  <Icon name={o.icon} className="h-4 w-4" />
-                  {o.label}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {!editing && (
-        <div className="space-y-2">
-          <Label htmlFor="acc-balance">Saldo awal (opsional)</Label>
-          <CurrencyInput
-            id="acc-balance"
-            value={balance}
-            onValueChange={setBalance}
+      {/* Name & Type */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-name" className="text-xs text-muted-foreground">
+            Nama dompet
+          </Label>
+          <Input
+            id="acc-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="mis. BCA, GoPay, Cash"
+            maxLength={60}
           />
         </div>
-      )}
 
-      <div className="space-y-2">
-        <Label>Ikon</Label>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Jenis</Label>
+          <Select
+            value={type}
+            onValueChange={(v) => onTypeChange(v as AccountType)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ACCOUNT_TYPE_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  <span className="flex items-center gap-2">
+                    <Icon name={o.icon} className="h-4 w-4" />
+                    {o.label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Account Number & Optional Opening Balance */}
+      <div
+        className={cn(
+          "grid gap-3",
+          !editing ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1",
+        )}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-number" className="text-xs text-muted-foreground">
+            No. Rekening / E-Wallet (opsional)
+          </Label>
+          <Input
+            id="acc-number"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            placeholder="mis. 1234567890"
+            maxLength={60}
+          />
+        </div>
+
+        {!editing && (
+          <div className="space-y-1.5">
+            <Label
+              htmlFor="acc-balance"
+              className="text-xs text-muted-foreground"
+            >
+              Saldo awal (opsional)
+            </Label>
+            <CurrencyInput
+              id="acc-balance"
+              value={balance}
+              onValueChange={setBalance}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Icon Picker (No Color Section) */}
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">Ikon</Label>
         <div className="flex flex-wrap gap-2">
           {iconChoices.map((choice) => (
             <button
@@ -265,10 +322,10 @@ export function AccountForm({
                 setIcon(choice);
               }}
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full border transition-colors",
+                "flex h-10 w-10 items-center justify-center rounded-2xl border transition-colors",
                 icon === choice
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground",
+                  ? "border-primary bg-primary/15 text-primary"
+                  : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground",
               )}
               aria-label={choice}
             >
@@ -278,34 +335,32 @@ export function AccountForm({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label>Warna</Label>
-        <div className="flex flex-wrap gap-2">
-          {ACCOUNT_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setColor(c)}
-              className={cn(
-                "h-9 w-9 rounded-full ring-offset-2 ring-offset-card transition-transform hover:scale-110",
-                color === c && "ring-2 ring-white",
-              )}
-              style={{ backgroundColor: c }}
-              aria-label={`Warna ${c}`}
-            />
-          ))}
-        </div>
-      </div>
-
       {editing && confirmDelete && (
         <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
-          <p className="font-medium text-destructive">Hapus dompet ini?</p>
-          <p className="mt-1 text-muted-foreground">
+          <p className="font-medium text-destructive">
+            {txCount > 0 ? "Arsipkan atau hapus dompet ini?" : "Hapus dompet ini?"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
             {txCount > 0
-              ? `${txCount} transaksi terkait juga akan dihapus dan saldo dompet lain yang terhubung akan disesuaikan. Tindakan ini tidak bisa dibatalkan.`
+              ? `Dompet ini memiliki ${txCount} transaksi. Mengarsipkan dompet jauh lebih aman karena tidak menghapus riwayat transaksi maupun mengubah saldo dompet lain.`
               : "Tindakan ini tidak bisa dibatalkan."}
           </p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
+            {txCount > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void onArchive()}
+                disabled={pending || submitGuard.locked}
+              >
+                {archiveMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Archive className="h-4 w-4" />
+                )}
+                Arsipkan dompet
+              </Button>
+            )}
             <Button
               type="button"
               variant="destructive"
@@ -313,8 +368,10 @@ export function AccountForm({
               onClick={() => void onDelete()}
               disabled={pending || submitGuard.locked}
             >
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Ya, hapus
+              {deleteMutation.isPending && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
+              {txCount > 0 ? "Hapus permanen" : "Ya, hapus"}
             </Button>
             <Button
               type="button"
@@ -357,12 +414,6 @@ export function AccountForm({
               : "Simpan dompet"}
         </Button>
       </div>
-
-      {editing && initial && (
-        <p className="text-center text-xs text-muted-foreground">
-          Saldo saat ini {formatIDR(initial.balance)} · ubah lewat transaksi
-        </p>
-      )}
     </form>
   );
 }

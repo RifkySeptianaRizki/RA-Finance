@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Plus, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronRight, History, Plus } from "lucide-react";
 import type { Account } from "@/types/database";
 import { ACCOUNT_TYPE_META } from "@/lib/constants";
-import { formatIDR } from "@/lib/format";
+import { AnimatedCurrency } from "@/components/ui/animated-currency";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/icon";
 import { ResponsiveModal } from "@/components/ui/responsive-modal";
@@ -70,7 +71,7 @@ export function AccountsView({
           Total Saldo
         </p>
         <p className="relative z-10 mt-1.5 text-3xl font-extrabold tracking-tight text-white tabular-nums sm:text-4xl">
-          {formatIDR(totalBalance)}
+          <AnimatedCurrency value={totalBalance} />
         </p>
       </div>
 
@@ -84,42 +85,60 @@ export function AccountsView({
             const color = acc.color ?? meta.color;
             const count = txCounts[acc.id] ?? 0;
             return (
-              <button
+              <div
                 key={acc.id}
-                onClick={() => openEdit(acc)}
-                className="group relative overflow-hidden flex w-full items-center gap-3 rounded-3xl border border-white/15 bg-gradient-to-br from-white/10 via-white/5 to-white/[0.02] p-3.5 sm:p-4 backdrop-blur-xl shadow-[0_8px_24px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] text-left transition-all duration-200 hover:border-primary/50 hover:from-white/15 active:scale-[0.98]"
+                className="group relative overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-white/10 via-white/5 to-white/[0.02] p-3.5 sm:p-4 backdrop-blur-xl shadow-[0_8px_24px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all duration-200 hover:border-primary/50 hover:from-white/15"
               >
-                <span
-                  className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 shadow-sm transition-transform group-hover:scale-110"
-                  style={{ backgroundColor: `${color}22`, color }}
+                <button
+                  type="button"
+                  onClick={() => openEdit(acc)}
+                  className="flex w-full items-center gap-3 text-left focus:outline-none"
                 >
-                  <Icon
-                    name={acc.icon_name ?? meta.icon}
-                    className="h-5 w-5"
-                  />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-white text-sm sm:text-[15px] group-hover:text-primary transition-colors">
-                    {acc.name}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-white/60">
-                    {meta.label}
-                    {acc.account_number ? ` · ${acc.account_number}` : ""}
-                    {count > 0 ? ` · ${count} tx` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
                   <span
-                    className={cn(
-                      "font-bold tabular-nums text-[13px] sm:text-[15px] text-white",
-                      acc.balance < 0 && "text-rose-400",
-                    )}
+                    className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 shadow-sm transition-transform group-hover:scale-105"
+                    style={{ backgroundColor: `${color}22`, color }}
                   >
-                    {formatIDR(acc.balance)}
+                    <Icon
+                      name={acc.icon_name ?? meta.icon}
+                      className="h-5 w-5"
+                    />
                   </span>
-                  <ChevronRight className="h-4 w-4 text-white/40 group-hover:text-primary transition-colors" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold text-white text-sm sm:text-[15px] group-hover:text-primary transition-colors">
+                      {acc.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-white/60">
+                      {meta.label}
+                      {acc.account_number ? ` · ${acc.account_number}` : ""}
+                      {count > 0 ? ` · ${count} tx` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={cn(
+                        "font-bold tabular-nums text-[13px] sm:text-[15px] text-white",
+                        acc.balance < 0 && "text-rose-400",
+                      )}
+                    >
+                      <AnimatedCurrency value={acc.balance} />
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-white/40 group-hover:text-primary transition-colors" />
+                  </div>
+                </button>
+
+                <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.08] pt-2">
+                  <span className="text-[11px] text-white/45">
+                    Ketuk kartu untuk ubah
+                  </span>
+                  <Link
+                    to={`/transactions?account=${acc.id}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-white/75 transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary"
+                  >
+                    <History className="h-3 w-3 shrink-0" />
+                    Riwayat
+                  </Link>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

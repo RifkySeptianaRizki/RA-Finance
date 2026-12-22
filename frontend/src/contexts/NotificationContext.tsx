@@ -2,6 +2,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDashboard } from "@/hooks/useFinanceQueries";
+import { supabase } from "@/lib/supabase";
 import {
   computeCycleProgress,
   formatIDR,
@@ -61,6 +62,7 @@ interface NotificationContextValue {
   notifications: AppNotification[];
   unreadCount: number;
   hasUrgentUnread: boolean;
+  isLoading: boolean;
   markAsRead: (id: string) => void;
   markAllRead: () => void;
   clearActivity: () => void;
@@ -70,6 +72,7 @@ const NotificationContext = React.createContext<NotificationContextValue>({
   notifications: [],
   unreadCount: 0,
   hasUrgentUnread: false,
+  isLoading: false,
   markAsRead: () => {},
   markAllRead: () => {},
   clearActivity: () => {},
@@ -93,7 +96,7 @@ export function NotificationProvider({
   children: React.ReactNode;
 }) {
   const { user } = useAuth();
-  const { data: dashboard } = useDashboard();
+  const { data: dashboard, isLoading: dashboardLoading } = useDashboard();
 
   const userKey = user?.id ?? "anon";
   const activityKey = `mfinance_notifs_activity_${userKey}`;
@@ -101,24 +104,63 @@ export function NotificationProvider({
   const clearedAtKey = `mfinance_notifs_cleared_at_${userKey}`;
 
   const hydratedKeyRef = React.useRef<string>(userKey);
+  const remoteClearedAt =
+    typeof user?.user_metadata?.notif_cleared_at === "number"
+      ? user.user_metadata.notif_cleared_at
+      : 0;
+  const remoteReadIds = Array.isArray(user?.user_metadata?.notif_read_ids)
+    ? (user.user_metadata.notif_read_ids as string[]).filter(
+        (id) => typeof id === "string",
+      )
+    : [];
+
   const [activityItems, setActivityItems] = React.useState<AppNotification[]>(
     () => readStorageJSON<AppNotification[]>(activityKey, []),
   );
   const [readIds, setReadIds] = React.useState<string[]>(() =>
-    readStorageJSON<string[]>(readKey, []),
+    Array.from(
+      new Set([
+        ...readStorageJSON<string[]>(readKey, []),
+        ...remoteReadIds,
+      ]),
+    ).slice(-100),
   );
   const [clearedAt, setClearedAt] = React.useState<number>(() =>
-    readStorageJSON<number>(clearedAtKey, 0),
+    Math.max(readStorageJSON<number>(clearedAtKey, 0), remoteClearedAt),
   );
 
-  // Sync storage when authenticated user changes without clobbering stored history
+  // Sync storage & Supabase user_metadata when authenticated user or remote metadata changes
   React.useEffect(() => {
     hydratedKeyRef.current = userKey;
-    setActivityItems(readStorageJSON<AppNotification[]>(activityKey, []));
-    setReadIds(readStorageJSON<string[]>(readKey, []));
-    setClearedAt(readStorageJSON<number>(clearedAtKey, 0));
+    const localCleared = readStorageJSON<number>(clearedAtKey, 0);
+    const mergedCleared = Math.max(localCleared, remoteClearedAt);
+    const localRead = readStorageJSON<string[]>(readKey, []);
+    const mergedRead = Array.from(
+      new Set([...localRead, ...remoteReadIds]),
+    ).slice(-100);
+
+    setActivityItems((prev) => {
+      const base =
+        prev.length > 0
+          ? prev
+          : readStorageJSON<AppNotification[]>(activityKey, []);
+      return base.filter((item) => item.createdAt > mergedCleared);
+    });
+    setReadIds(mergedRead);
+    setClearedAt(mergedCleared);
+  }, [userKey, activityKey, readKey, clearedAtKey, remoteClearedAt, remoteReadIds.join(",")]);
+
+  React.useEffect(() => {
     prevAlertIdsRef.current = null;
-  }, [userKey, activityKey, readKey, clearedAtKey]);
+  }, [userKey]);
+
+  const syncNotifMetaToCloud = React.useCallback(
+    (patch: { notif_cleared_at?: number; notif_read_ids?: string[] }) => {
+      if (!user) return;
+      void supabase.auth.updateUser({ data: patch }).catch(() => undefined);
+    },
+    [user],
+  );
 
   React.useEffect(() => {
     if (hydratedKeyRef.current !== userKey) return;
@@ -176,16 +218,35 @@ export function NotificationProvider({
 
     for (const b of dashboard.budgets) {
       if (b.limit_amount <= 0) continue;
+      const nature =
+        b.expense_nature ?? b.category?.expense_nature ?? "spending_limit";
       const ratio = b.spent / b.limit_amount;
       const pct = Math.round(ratio * 100);
       const catName = b.category?.name ?? "Kategori";
+
+      if (nature === "fixed_bill") {
+        if (b.spent >= b.limit_amount) {
+          const id = `alert-paid-${b.id}`;
+          list.push({
+            id,
+            title: `${catName} lunas`,
+            message: `Terbayar ${formatIDR(b.spent)} (${pct}%)`,
+            tone: "success",
+            createdAt: nowTs,
+            href: "/budgets",
+            source: "alert",
+            read: readSet.has(id),
+          });
+        }
+        continue;
+      }
 
       if (b.spent > b.limit_amount) {
         const id = `alert-over-${b.id}-${Math.floor(ratio * 10)}`;
         list.push({
           id,
-          title: `Anggaran ${catName} terlampaui`,
-          message: `Terpakai ${formatIDR(b.spent)} dari batas ${formatIDR(b.limit_amount)} (${pct}%).`,
+          title: `${catName} terlampaui`,
+          message: `${formatIDR(b.spent)} / ${formatIDR(b.limit_amount)} (${pct}%)`,
           tone: "danger",
           createdAt: nowTs,
           href: "/budgets",
@@ -196,8 +257,8 @@ export function NotificationProvider({
         const id = `alert-near-${b.id}`;
         list.push({
           id,
-          title: `Anggaran ${catName} hampir habis`,
-          message: `Terpakai ${pct}%, tersisa ${formatIDR(b.limit_amount - b.spent)}.`,
+          title: `${catName} hampir habis`,
+          message: `Terpakai ${pct}% · Sisa ${formatIDR(b.limit_amount - b.spent)}`,
           tone: "warning",
           createdAt: nowTs,
           href: "/budgets",
@@ -211,8 +272,8 @@ export function NotificationProvider({
       const id = `alert-deficit-${dashboard.period_start}`;
       list.push({
         id,
-        title: "Pengeluaran melebihi pemasukan",
-        message: `Selisih -${formatIDR(dashboard.month_expense - dashboard.month_income)} pada periode aktif.`,
+        title: "Pengeluaran > pemasukan",
+        message: `Selisih -${formatIDR(dashboard.month_expense - dashboard.month_income)} periode ini`,
         tone: "warning",
         createdAt: nowTs,
         href: "/transactions",
@@ -235,8 +296,8 @@ export function NotificationProvider({
       const id = `alert-cycle-start-${dashboard.period_start}`;
       list.push({
         id,
-        title: "Siklus periode baru dimulai",
-        message: `Rekap periode ${periodLabel} dimulai hari ini.`,
+        title: "Siklus baru dimulai",
+        message: `Periode ${periodLabel}`,
         tone: "info",
         createdAt: nowTs,
         href: "/",
@@ -249,9 +310,9 @@ export function NotificationProvider({
         id,
         title:
           daysRemaining === 0
-            ? "Hari terakhir siklus periode"
-            : `Siklus berakhir dalam ${daysRemaining} hari`,
-        message: `Rekap periode ${periodLabel} reset setiap tanggal ${dashboard.cycle_start_day}.`,
+            ? "Hari terakhir siklus"
+            : `Siklus berakhir ${daysRemaining} hari lagi`,
+        message: `Reset tiap tanggal ${dashboard.cycle_start_day}`,
         tone: "info",
         createdAt: nowTs,
         href: "/budgets",
@@ -263,9 +324,11 @@ export function NotificationProvider({
     return list;
   }, [dashboard, readIds]);
 
-  // Fire a non-spammy warning toast when a live update crosses a budget threshold
+  // Fire a non-spammy warning toast only when a live update crosses a new budget threshold
+  // (wait until `dashboard` is loaded before seeding `prevAlertIdsRef` so page refresh never spams alerts)
   const prevAlertIdsRef = React.useRef<Set<string> | null>(null);
   React.useEffect(() => {
+    if (!dashboard) return;
     const currentUrgent = alerts.filter(
       (a) => (a.tone === "danger" || a.tone === "warning") && !a.read,
     );
@@ -276,14 +339,14 @@ export function NotificationProvider({
     for (const a of currentUrgent) {
       if (!prevAlertIdsRef.current.has(a.id)) {
         if (a.tone === "danger") {
-          toast.error(a.title, { description: a.message });
+          toast.error(a.title, { id: a.id, description: a.message });
         } else {
-          toast.warning(a.title, { description: a.message });
+          toast.warning(a.title, { id: a.id, description: a.message });
         }
       }
     }
     prevAlertIdsRef.current = new Set(currentUrgent.map((a) => a.id));
-  }, [alerts]);
+  }, [dashboard, alerts]);
 
   const syncedTxActivities = React.useMemo<AppNotification[]>(() => {
     const recent = dashboard?.recent_transactions ?? [];
@@ -293,10 +356,10 @@ export function NotificationProvider({
         const ts = Date.parse(tx.created_at) || Date.parse(tx.date) || 0;
         const kind =
           tx.type === "income"
-            ? "Pemasukan dicatat"
+            ? "Pemasukan"
             : tx.type === "expense"
-              ? "Pengeluaran dicatat"
-              : "Transfer dicatat";
+              ? "Pengeluaran"
+              : "Transfer";
         const target =
           tx.type === "transfer"
             ? `${tx.account?.name ?? "Dompet"} → ${tx.to_account?.name ?? "Tujuan"}`
@@ -304,8 +367,8 @@ export function NotificationProvider({
         const id = `sync-tx-${tx.id}`;
         return {
           id,
-          title: kind,
-          message: `${target} · ${formatIDR(tx.amount)}`,
+          title: `${kind} · ${target}`,
+          message: formatIDR(tx.amount),
           tone: "success" as NotificationTone,
           createdAt: ts,
           href: "/transactions",
@@ -347,31 +410,44 @@ export function NotificationProvider({
     [notifications],
   );
 
-  const markAsRead = React.useCallback((id: string) => {
-    setReadIds((prev) =>
-      prev.includes(id) ? prev : [...prev.slice(-80), id],
-    );
-    setActivityItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    );
-  }, []);
+  const markAsRead = React.useCallback(
+    (id: string) => {
+      setReadIds((prev) => {
+        if (prev.includes(id)) return prev;
+        const next = [...prev.slice(-99), id];
+        syncNotifMetaToCloud({ notif_read_ids: next });
+        return next;
+      });
+      setActivityItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
+      );
+    },
+    [syncNotifMetaToCloud],
+  );
 
   const markAllRead = React.useCallback(() => {
     const allIds = notifications.map((n) => n.id);
-    setReadIds((prev) => Array.from(new Set([...prev, ...allIds])).slice(-100));
+    setReadIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds])).slice(-100);
+      syncNotifMetaToCloud({ notif_read_ids: next });
+      return next;
+    });
     setActivityItems((prev) => prev.map((item) => ({ ...item, read: true })));
-  }, [notifications]);
+  }, [notifications, syncNotifMetaToCloud]);
 
   const clearActivity = React.useCallback(() => {
+    const now = Date.now();
     setActivityItems([]);
-    setClearedAt(Date.now());
-  }, []);
+    setClearedAt(now);
+    syncNotifMetaToCloud({ notif_cleared_at: now });
+  }, [syncNotifMetaToCloud]);
 
   const value = React.useMemo<NotificationContextValue>(
     () => ({
       notifications,
       unreadCount,
       hasUrgentUnread,
+      isLoading: dashboardLoading,
       markAsRead,
       markAllRead,
       clearActivity,
@@ -380,6 +456,7 @@ export function NotificationProvider({
       notifications,
       unreadCount,
       hasUrgentUnread,
+      dashboardLoading,
       markAsRead,
       markAllRead,
       clearActivity,

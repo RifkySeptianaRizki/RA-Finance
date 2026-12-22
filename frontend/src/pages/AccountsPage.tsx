@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useAccounts } from "@/hooks/useFinanceQueries";
 import { AccountsView } from "@/components/accounts/accounts-view";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AccountsPageSkeleton } from "@/components/ui/page-skeletons";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -22,17 +22,7 @@ export function AccountsPage() {
   }, [accounts]);
 
   if (isLoading) {
-    return (
-      <div className="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
-        <Skeleton className="h-12 w-48" />
-        <Skeleton className="h-32 w-full rounded-3xl" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-20 rounded-3xl" />
-          <Skeleton className="h-20 rounded-3xl" />
-          <Skeleton className="h-20 rounded-3xl" />
-        </div>
-      </div>
-    );
+    return <AccountsPageSkeleton />;
   }
 
   if (isError) {

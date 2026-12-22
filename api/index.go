@@ -11,33 +11,42 @@ import (
 )
 
 var (
-	once       sync.Once
+	initMu     sync.Mutex
 	appHandler http.Handler
-	initErr    error
 )
 
-func initHandler() {
+func getOrInitHandler() (http.Handler, error) {
+	initMu.Lock()
+	defer initMu.Unlock()
+
+	if appHandler != nil {
+		return appHandler, nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	h, _, _, err := server.New(ctx, server.Options{
-		MaxConns: 3,
+		MaxConns: 6,
 		MinConns: 0,
 	})
 	if err != nil {
-		initErr = err
 		log.Printf("vercel serverless init error: %v", err)
-		return
+		return nil, err
 	}
+
 	appHandler = h
+	return appHandler, nil
 }
 
 // Handler is the Vercel Go Serverless Function entrypoint for /api/* requests.
 func Handler(w http.ResponseWriter, r *http.Request) {
-	once.Do(initHandler)
-	if initErr != nil {
-		http.Error(w, "service initialization failed", http.StatusInternalServerError)
+	h, err := getOrInitHandler()
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":"Layanan sedang menyiapkan koneksi. Silakan coba sesaat lagi."}`))
 		return
 	}
-	appHandler.ServeHTTP(w, r)
+	h.ServeHTTP(w, r)
 }

@@ -1,21 +1,37 @@
 import * as React from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   useAccounts,
   useCategories,
+  useDashboard,
   useProfile,
 } from "@/hooks/useFinanceQueries";
 import { AppShell } from "@/components/layout/app-shell";
-import { Skeleton } from "@/components/ui/skeleton";
+import { RouteSuspenseSkeleton } from "@/components/ui/page-skeletons";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { TransactionModalProvider } from "@/components/transactions/transaction-modal-context";
 
 export function DashboardLayout() {
   const { user } = useAuth();
-  const { data: accounts = [] } = useAccounts();
-  const { data: categories = [] } = useCategories();
+  const { pathname } = useLocation();
+
+  // Avoid firing a duplicate /accounts request on `/` because /dashboard already returns active accounts.
+  const dashboardQuery = useDashboard();
+  const accountsQuery = useAccounts({ enabled: pathname !== "/" });
+  const categoriesQuery = useCategories();
   const { data: profile } = useProfile();
+
+  const accounts = React.useMemo(
+    () => accountsQuery.data ?? dashboardQuery.data?.accounts ?? [],
+    [accountsQuery.data, dashboardQuery.data?.accounts],
+  );
+  const categories = categoriesQuery.data ?? [];
+
+  const isReferenceLoading =
+    (accounts.length === 0 &&
+      (dashboardQuery.isLoading || accountsQuery.isLoading)) ||
+    (categories.length === 0 && categoriesQuery.isLoading);
 
   const metaName =
     typeof user?.user_metadata?.full_name === "string"
@@ -25,16 +41,14 @@ export function DashboardLayout() {
 
   return (
     <NotificationProvider>
-      <TransactionModalProvider accounts={accounts} categories={categories}>
+      <TransactionModalProvider
+        accounts={accounts}
+        categories={categories}
+        isLoading={isReferenceLoading}
+      >
         <AppShell email={user?.email ?? "Pengguna"} fullName={fullName}>
           <React.Suspense
-            fallback={
-              <div className="mx-auto w-full max-w-3xl space-y-5 py-4">
-                <Skeleton className="h-10 w-44 rounded-2xl" />
-                <Skeleton className="h-44 w-full rounded-3xl" />
-                <Skeleton className="h-32 w-full rounded-3xl" />
-              </div>
-            }
+            fallback={<RouteSuspenseSkeleton pathname={pathname} />}
           >
             <Outlet />
           </React.Suspense>

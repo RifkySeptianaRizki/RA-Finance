@@ -20,10 +20,12 @@ const TransactionModalContext = React.createContext<Ctx | null>(null);
 export function TransactionModalProvider({
   accounts,
   categories,
+  isLoading = false,
   children,
 }: {
   accounts: Account[];
   categories: Category[];
+  isLoading?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -56,6 +58,7 @@ export function TransactionModalProvider({
         transaction={transaction}
         duplicateFrom={duplicateFrom}
         defaultType={type}
+        isLoading={isLoading}
         sessionKey={sessionKey}
       />
     </TransactionModalContext.Provider>

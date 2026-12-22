@@ -4,9 +4,9 @@ import { ApiError } from "@/api/client";
 export const TOAST_DURATION_MS = 3600;
 
 /**
- * Prevents synchronous double-submissions while a request is in flight,
- * keeps the submit button disabled while the feedback toast is visible,
- * and unlocks automatically when the toast closes/is dismissed (unless 429 holds).
+ * Prevents synchronous double-submissions while a request is in flight.
+ * - Immediately unlocks upon successful completion so users can record consecutive transactions fast.
+ * - Applies cooldown strictly on validation warnings, errors, or HTTP 429 (Retry-After).
  */
 export function useSubmitGuard(defaultLockMs = TOAST_DURATION_MS) {
   const inFlightRef = React.useRef(false);
@@ -128,12 +128,15 @@ export function useSubmitGuard(defaultLockMs = TOAST_DURATION_MS) {
         await fn();
       } finally {
         inFlightRef.current = false;
-        if (Date.now() >= lockedUntilRef.current && Date.now() >= hardLockUntilRef.current) {
-          lockFor(defaultLockMs);
+        const now = Date.now();
+        if (now >= lockedUntilRef.current && now >= hardLockUntilRef.current) {
+          unlock();
+        } else {
+          scheduleTick();
         }
       }
     },
-    [canAttempt, defaultLockMs, lockFor],
+    [canAttempt, scheduleTick, unlock],
   );
 
   return {

@@ -8,6 +8,7 @@ import {
   Info,
 } from "lucide-react";
 import { formatIDR, formatPeriodShort } from "@/lib/format";
+import { AnimatedCurrency } from "@/components/ui/animated-currency";
 import { cn } from "@/lib/utils";
 
 const UNALLOCATED_TOOLTIP =
@@ -21,6 +22,8 @@ const POCKET_STITCH_PATH =
 
 const POCKET_CLIP_PATH =
   "M 0 0.13 Q 0 0 0.07 0 L 0.14 0 C 0.25 0, 0.31 0.15, 0.50 0.15 C 0.69 0.15, 0.75 0, 0.86 0 L 0.93 0 Q 1 0 1 0.13 L 1 0.87 Q 1 1 0.93 1 L 0.07 1 Q 0 1 0 0.87 Z";
+
+const HIDE_BALANCE_KEY = "mfinance_hide_balance";
 
 export function BalanceCard({
   totalBalance,
@@ -49,7 +52,24 @@ export function BalanceCard({
   remainingBudgets?: number;
   hasBudgets?: boolean;
 }) {
-  const [hidden, setHidden] = React.useState(false);
+  const [hidden, setHidden] = React.useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(HIDE_BALANCE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleHidden = React.useCallback(() => {
+    setHidden((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(HIDE_BALANCE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors in private mode
+      }
+      return next;
+    });
+  }, []);
   const [period, setPeriod] = React.useState<"month" | "all">("month");
   const [showUnallocatedInfo, setShowUnallocatedInfo] = React.useState(false);
   const rawId = React.useId();
@@ -144,7 +164,11 @@ export function BalanceCard({
                         : "text-[#0b1306]/95",
                     )}
                   >
-                    {hidden ? "Rp * * * * *" : formatIDR(unallocatedBalance)}
+                    <AnimatedCurrency
+                      value={unallocatedBalance}
+                      hidden={hidden}
+                      maskedText="Rp * * * * *"
+                    />
                   </p>
                 </>
               ) : (
@@ -162,7 +186,7 @@ export function BalanceCard({
             <div className="flex shrink-0 items-center gap-2">
               <div className="text-right">
                 <p className="text-xs sm:text-sm font-black tracking-wide uppercase text-[#091105] leading-none">
-                  M·FINANCE
+                  RA·FINANCE
                 </p>
                 <p className="mt-1 text-[10px] font-bold text-[#091105]/65 leading-none">
                   {accountCount} AKUN · {periodRangeText}
@@ -170,7 +194,7 @@ export function BalanceCard({
               </div>
               <button
                 type="button"
-                onClick={() => setHidden((h) => !h)}
+                onClick={toggleHidden}
                 aria-label={hidden ? "Tampilkan saldo" : "Sembunyikan saldo"}
                 className="flex h-7 w-7 items-center justify-center rounded-full border border-black/15 bg-black/10 text-[#091105] transition-all hover:bg-black/20 active:scale-95 shrink-0"
               >
@@ -262,7 +286,11 @@ export function BalanceCard({
                 </p>
                 <div className="mt-1.5 flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-[1.9rem] sm:text-[2.35rem] font-extrabold leading-none tracking-tight text-white tabular-nums drop-shadow-sm">
-                    {hidden ? masked : formatIDR(totalBalance)}
+                    <AnimatedCurrency
+                      value={totalBalance}
+                      hidden={hidden}
+                      maskedText={masked}
+                    />
                   </p>
 
                   <button
@@ -324,7 +352,11 @@ export function BalanceCard({
               Masuk
             </p>
             <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
-              {hidden ? "Rp * * * * *" : formatIDR(displayIncome)}
+              <AnimatedCurrency
+                value={displayIncome}
+                hidden={hidden}
+                maskedText="Rp * * * * *"
+              />
             </p>
           </div>
         </div>
@@ -338,7 +370,11 @@ export function BalanceCard({
               Keluar
             </p>
             <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
-              {hidden ? "Rp * * * * *" : formatIDR(displayExpense)}
+              <AnimatedCurrency
+                value={displayExpense}
+                hidden={hidden}
+                maskedText="Rp * * * * *"
+              />
             </p>
           </div>
         </div>

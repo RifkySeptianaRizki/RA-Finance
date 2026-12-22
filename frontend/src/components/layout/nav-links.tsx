@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Plus } from "lucide-react";
+import { usePrefetchRoute } from "@/hooks/useFinanceQueries";
 import { NAV_ITEMS } from "@/lib/constants";
 import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ function isActive(pathname: string, href: string) {
 
 export function SidebarNav() {
   const { pathname } = useLocation();
+  const prefetchRoute = usePrefetchRoute();
   return (
     <nav className="space-y-1">
       {NAV_ITEMS.map((item) => {
@@ -18,6 +20,8 @@ export function SidebarNav() {
           <Link
             key={item.href}
             to={item.href}
+            onPointerEnter={() => prefetchRoute(item.href)}
+            onFocus={() => prefetchRoute(item.href)}
             className={cn(
               "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm transition-colors",
               active
@@ -40,6 +44,7 @@ export function SidebarNav() {
 
 export function BottomNav({ onAdd }: { onAdd: () => void }) {
   const { pathname } = useLocation();
+  const prefetchRoute = usePrefetchRoute();
   const left = NAV_ITEMS.slice(0, 2);
   const right = NAV_ITEMS.slice(2);
 
@@ -52,6 +57,8 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
       <Link
         key={nav.href}
         to={nav.href}
+        onPointerEnter={() => prefetchRoute(nav.href)}
+        onFocus={() => prefetchRoute(nav.href)}
         className={cn(
           "flex flex-col items-center gap-0.5 py-1.5 text-[11px] transition-all duration-200 whitespace-nowrap",
           isOuter ? "-translate-y-2.5" : "translate-y-0",
@@ -81,7 +88,20 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
     "M 0 32 C 10 18, 25 12, 50 14 C 105 20, 142 40, 160 42 A 35 35 0 0 0 230 42 C 248 40, 285 20, 340 14 C 365 12, 380 18, 390 32 L 390 110 L 0 110 Z";
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 h-[calc(88px+max(0px,env(safe-area-inset-bottom,0px)-20px))] md:hidden pointer-events-none">
+    <>
+      {/* Seamless Liquid-Glass Bottom Blur Fade (sleek, light & translucent) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(118px+env(safe-area-inset-bottom,0px))] md:hidden bg-gradient-to-t from-[#101310]/35 via-white/[0.04] to-transparent backdrop-blur-xl backdrop-saturate-200"
+        style={{
+          WebkitMaskImage:
+            "linear-gradient(to top, rgba(0,0,0,1) 38%, rgba(0,0,0,0.6) 70%, rgba(0,0,0,0) 100%)",
+          maskImage:
+            "linear-gradient(to top, rgba(0,0,0,1) 38%, rgba(0,0,0,0.6) 70%, rgba(0,0,0,0) 100%)",
+        }}
+      />
+
+      <nav className="fixed bottom-0 left-0 right-0 z-40 h-[calc(88px+max(0px,env(safe-area-inset-bottom,0px)-20px))] md:hidden pointer-events-none">
       <div className="relative h-full w-full">
         <div className="pointer-events-auto absolute inset-x-0 top-0 h-[88px] w-full">
           <svg
@@ -134,6 +154,7 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
           </button>
         </div>
       </div>
-    </nav>
+      </nav>
+    </>
   );
 }

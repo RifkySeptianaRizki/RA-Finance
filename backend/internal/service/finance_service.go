@@ -93,7 +93,7 @@ func (s *FinanceService) GetDashboard(ctx context.Context, userID string, month,
 }
 
 func (s *FinanceService) ListAccounts(ctx context.Context, userID string) ([]model.Account, error) {
-	return s.accounts.List(ctx, userID)
+	return s.accounts.List(ctx, userID, true)
 }
 
 func (s *FinanceService) CreateAccount(ctx context.Context, userID string, input model.AccountInput) (model.Account, error) {
@@ -115,31 +115,36 @@ func (s *FinanceService) UpdateAccount(ctx context.Context, userID, id string, i
 	return s.accounts.Update(ctx, userID, id, normalized)
 }
 
-func (s *FinanceService) DeleteAccount(ctx context.Context, userID, id string) error {
+func (s *FinanceService) DeleteAccount(ctx context.Context, userID, id string, archive bool) (bool, error) {
 	if _, err := uuid.Parse(id); err != nil {
-		return repository.NewValidationError("ID dompet tidak valid.")
+		return false, repository.NewValidationError("ID dompet tidak valid.")
 	}
-	return s.accounts.Delete(ctx, userID, id)
+	return s.accounts.Delete(ctx, userID, id, archive)
 }
 
-func (s *FinanceService) ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) ([]model.TransactionWithRelations, int, model.PeriodInfo, error) {
+func (s *FinanceService) ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) (model.TransactionListResult, model.PeriodInfo, error) {
 	if filter.AccountID != "" {
 		if _, err := uuid.Parse(filter.AccountID); err != nil {
-			return nil, 0, model.PeriodInfo{}, repository.NewValidationError("Filter account_id tidak valid.")
+			return model.TransactionListResult{}, model.PeriodInfo{}, repository.NewValidationError("Filter account_id tidak valid.")
 		}
 	}
 	if filter.CategoryID != "" {
 		if _, err := uuid.Parse(filter.CategoryID); err != nil {
-			return nil, 0, model.PeriodInfo{}, repository.NewValidationError("Filter category_id tidak valid.")
+			return model.TransactionListResult{}, model.PeriodInfo{}, repository.NewValidationError("Filter category_id tidak valid.")
 		}
 	}
 	if filter.Type != "" && !model.ValidTransactionType(model.TransactionType(filter.Type)) {
-		return nil, 0, model.PeriodInfo{}, repository.NewValidationError("Filter tipe transaksi tidak valid.")
+		return model.TransactionListResult{}, model.PeriodInfo{}, repository.NewValidationError("Filter tipe transaksi tidak valid.")
+	}
+	if filter.Cursor != "" {
+		if _, _, _, err := repository.ParseTransactionCursor(filter.Cursor); err != nil {
+			return model.TransactionListResult{}, model.PeriodInfo{}, err
+		}
 	}
 
 	now, cycleStartDay, periodStart, nextPeriodStart, periodEnd, err := s.resolveCycleWindow(ctx, userID, filter.Month, filter.Year, filter.Today)
 	if err != nil {
-		return nil, 0, model.PeriodInfo{}, err
+		return model.TransactionListResult{}, model.PeriodInfo{}, err
 	}
 
 	period := model.PeriodInfo{
@@ -163,11 +168,11 @@ func (s *FinanceService) ListTransactions(ctx context.Context, userID string, fi
 		queryNext = weekStart.AddDate(0, 0, 7).Format("2006-01-02")
 	}
 
-	items, total, err := s.transactions.List(ctx, userID, filter, queryStart, queryNext)
+	result, err := s.transactions.List(ctx, userID, filter, queryStart, queryNext)
 	if err != nil {
-		return nil, 0, model.PeriodInfo{}, err
+		return model.TransactionListResult{}, model.PeriodInfo{}, err
 	}
-	return items, total, period, nil
+	return result, period, nil
 }
 
 func (s *FinanceService) CreateTransaction(ctx context.Context, userID string, input model.TransactionInput) (model.TransactionWithRelations, error) {

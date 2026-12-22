@@ -4,11 +4,8 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
-  ChevronDown,
-  Layers,
   Loader2,
   Trash2,
-  X,
 } from "lucide-react";
 import type {
   Account,
@@ -28,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CurrencyInput } from "@/components/ui/currency-input";
+import { TransactionFormSkeleton } from "@/components/ui/page-skeletons";
 import { Icon } from "@/components/icon";
 import {
   Select,
@@ -36,6 +34,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TenorInputPanel, TenorToggleField } from "./tenor-section";
+import {
+  applyTenorToNote,
+  incrementTenorInNote,
+  MAX_NOTE_RUNES,
+  parseTenorFromNote,
+  runeLength,
+  TENOR_REGEX,
+} from "./tenor-utils";
 
 const TYPE_TABS: {
   value: TransactionType;
@@ -70,69 +77,13 @@ const TYPE_TABS: {
   },
 ];
 
-const TENOR_REGEX = /\((\d{1,4})\s*\/\s*(\d{1,4})\)/;
-const MAX_NOTE_RUNES = 250;
-
-function runeLength(value: string): number {
-  return Array.from(value).length;
-}
-
-function parseTenorFromNote(
-  note?: string | null,
-): { current: number; total: number } | null {
-  if (!note) return null;
-  const match = TENOR_REGEX.exec(note);
-  if (!match) return null;
-  const current = Number.parseInt(match[1], 10);
-  const total = Number.parseInt(match[2], 10);
-  if (!Number.isFinite(current) || !Number.isFinite(total) || total <= 0) {
-    return null;
-  }
-  return { current, total };
-}
-
-function incrementTenorInNote(note?: string | null): string {
-  const trimmed = (note ?? "").trim();
-  if (!trimmed) return "";
-  return trimmed.replace(
-    TENOR_REGEX,
-    (full, curStr: string, totStr: string) => {
-      const current = Number.parseInt(curStr, 10);
-      const total = Number.parseInt(totStr, 10);
-      if (
-        Number.isFinite(current) &&
-        Number.isFinite(total) &&
-        total > 0 &&
-        current >= 0 &&
-        current < total
-      ) {
-        return `(${current + 1}/${total})`;
-      }
-      return full;
-    },
-  );
-}
-
-function applyTenorToNote(
-  rawNote: string,
-  current: number,
-  total: number,
-): string {
-  const suffix = `(${current}/${total})`;
-  const trimmed = rawNote.trim();
-  if (!trimmed) return suffix;
-  if (TENOR_REGEX.test(trimmed)) {
-    return trimmed.replace(TENOR_REGEX, suffix);
-  }
-  return `${trimmed} ${suffix}`;
-}
-
 export function TransactionForm({
   accounts,
   categories,
   initial,
   duplicateFrom,
   defaultType = "expense",
+  isLoading = false,
   onSuccess,
 }: {
   accounts: Account[];
@@ -140,6 +91,7 @@ export function TransactionForm({
   initial?: TransactionWithRelations | null;
   duplicateFrom?: TransactionWithRelations | null;
   defaultType?: TransactionType;
+  isLoading?: boolean;
   onSuccess?: () => void;
 }) {
   const editing = Boolean(initial);
@@ -154,7 +106,11 @@ export function TransactionForm({
     }
     const activeType = seed?.type ?? defaultType;
     if (activeType === "income") return accounts[0]?.id ?? "";
-    return accounts.find((a) => a.balance > 0)?.id ?? accounts[0]?.id ?? "";
+    return (
+      accounts.find((a) => a.balance > 0 || a.type === "credit")?.id ??
+      accounts[0]?.id ??
+      ""
+    );
   });
   const [toAccountId, setToAccountId] = React.useState<string>(() => {
     if (
@@ -181,6 +137,23 @@ export function TransactionForm({
   const [tenorOpen, setTenorOpen] = React.useState(false);
   const [tenorCurrent, setTenorCurrent] = React.useState("");
   const [tenorTotal, setTenorTotal] = React.useState("");
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+
+  // Sync default account once accounts finish loading if user opened modal quickly
+  React.useEffect(() => {
+    if (!accountId && accounts.length > 0) {
+      if (seed?.account_id && accounts.some((a) => a.id === seed.account_id)) {
+        setAccountId(seed.account_id);
+      } else if (type === "income") {
+        setAccountId(accounts[0].id);
+      } else {
+        setAccountId(
+          accounts.find((a) => a.balance > 0 || a.type === "credit")?.id ??
+            accounts[0].id,
+        );
+      }
+    }
+  }, [accounts, accountId, seed?.account_id, type]);
 
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
@@ -215,7 +188,9 @@ export function TransactionForm({
     return Math.round(available * 100) / 100;
   }, [selectedAccount, editing, initial]);
 
-  const requiresBalanceCheck = type === "expense" || type === "transfer";
+  const isCreditAccount = selectedAccount?.type === "credit";
+  const requiresBalanceCheck =
+    (type === "expense" || type === "transfer") && !isCreditAccount;
   const insufficientBalance =
     requiresBalanceCheck &&
     Boolean(selectedAccount) &&
@@ -452,6 +427,10 @@ export function TransactionForm({
     });
   }
 
+  if (isLoading && accounts.length === 0) {
+    return <TransactionFormSkeleton />;
+  }
+
   if (accounts.length === 0) {
     return (
       <p className="rounded-2xl bg-secondary/50 p-4 text-sm text-muted-foreground">
@@ -531,7 +510,7 @@ export function TransactionForm({
                       <span
                         className={cn(
                           "shrink-0 text-[11px] tabular-nums",
-                          a.balance <= 0
+                          a.balance <= 0 && a.type !== "credit"
                             ? "text-rose-400"
                             : "text-muted-foreground",
                         )}
@@ -567,7 +546,7 @@ export function TransactionForm({
                           <span
                             className={cn(
                               "shrink-0 text-[11px] tabular-nums",
-                              a.balance <= 0
+                              a.balance <= 0 && a.type !== "credit"
                                 ? "text-rose-400"
                                 : "text-muted-foreground",
                             )}
@@ -647,146 +626,36 @@ export function TransactionForm({
           </div>
 
           {type === "expense" && (
-            <div className="min-w-0 space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Cicilan / Tenor
-              </Label>
-              <button
-                type="button"
-                onClick={() => setTenorOpen((prev) => !prev)}
-                aria-expanded={tenorOpen}
-                className={cn(
-                  "flex h-11 w-full min-w-0 items-center justify-between gap-1.5 rounded-2xl border px-3 text-left text-xs sm:text-sm font-medium transition-colors",
-                  tenorOpen || tenorValid
-                    ? "border-primary/40 bg-primary/10 text-primary"
-                    : "border-white/15 bg-secondary/40 text-muted-foreground hover:border-white/25 hover:text-foreground",
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span className="truncate tabular-nums">
-                    {tenorValid && tenorCurNum && tenorTotNum
-                      ? `(${tenorCurNum}/${tenorTotNum})`
-                      : detectedTenor
-                        ? `(${detectedTenor.current}/${detectedTenor.total})`
-                        : "Opsional"}
-                  </span>
-                </span>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 transition-transform duration-200",
-                    tenorOpen && "rotate-180",
-                  )}
-                />
-              </button>
-            </div>
+            <TenorToggleField
+              open={tenorOpen}
+              onToggle={() => setTenorOpen((prev) => !prev)}
+              tenorValid={tenorValid}
+              tenorCurNum={tenorCurNum}
+              tenorTotNum={tenorTotNum}
+              detectedTenor={detectedTenor}
+            />
           )}
         </div>
 
         {type === "expense" && tenorOpen && (
-          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-white/[0.04] p-3 backdrop-blur-md">
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <Label
-                  htmlFor="tenor-current"
-                  className="text-xs text-muted-foreground"
-                >
-                  Cicilan ke-
-                </Label>
-                <Input
-                  id="tenor-current"
-                  inputMode="numeric"
-                  value={tenorCurrent}
-                  onChange={(e) =>
-                    setTenorCurrent(
-                      e.target.value.replace(/\D/g, "").slice(0, 4),
-                    )
-                  }
-                  placeholder={
-                    detectedTenor ? String(detectedTenor.current) : "mis. 4"
-                  }
-                  className="h-10"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label
-                  htmlFor="tenor-total"
-                  className="text-xs text-muted-foreground"
-                >
-                  Dari total
-                </Label>
-                <Input
-                  id="tenor-total"
-                  inputMode="numeric"
-                  value={tenorTotal}
-                  onChange={(e) =>
-                    setTenorTotal(e.target.value.replace(/\D/g, "").slice(0, 4))
-                  }
-                  placeholder={
-                    detectedTenor ? String(detectedTenor.total) : "mis. 12"
-                  }
-                  className="h-10"
-                />
-              </div>
-            </div>
-
-            {hasAnyTenorInput && (
-              <div className="flex items-start justify-between gap-2 text-[11px]">
-                <div className="min-w-0 flex-1">
-                  {!hasCompleteTenor ? (
-                    <p className="text-amber-300">
-                      Isi kedua kolom atau kosongkan keduanya.
-                    </p>
-                  ) : tenorCurNum !== null &&
-                    tenorTotNum !== null &&
-                    (tenorCurNum < 1 || tenorTotNum < 1) ? (
-                    <p className="text-rose-400">
-                      Angka cicilan dan total minimal 1.
-                    </p>
-                  ) : tenorCurNum !== null &&
-                    tenorTotNum !== null &&
-                    tenorCurNum > tenorTotNum ? (
-                    <p className="text-rose-400">
-                      Cicilan ke- tidak boleh melebihi total tenor.
-                    </p>
-                  ) : noteExceedsLimit ? (
-                    <p className="text-rose-400">
-                      Melebihi batas {MAX_NOTE_RUNES} karakter (
-                      {previewRuneCount}/{MAX_NOTE_RUNES}).
-                    </p>
-                  ) : (
-                    <p className="truncate text-muted-foreground">
-                      Catatan tersimpan:{" "}
-                      <span className="font-semibold text-foreground">
-                        {previewNote}
-                      </span>
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTenorCurrent("");
-                    setTenorTotal("");
-                  }}
-                  className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                  Reset
-                </button>
-              </div>
-            )}
-
-            {!hasAnyTenorInput && detectedTenor && (
-              <p className="text-[11px] text-muted-foreground">
-                Tenor saat ini:{" "}
-                <span className="font-semibold text-white/80">
-                  ({detectedTenor.current}/{detectedTenor.total})
-                </span>
-                . Isi kolom di atas jika ingin mengubahnya.
-              </p>
-            )}
-          </div>
+          <TenorInputPanel
+            tenorCurrent={tenorCurrent}
+            tenorTotal={tenorTotal}
+            onChangeCurrent={setTenorCurrent}
+            onChangeTotal={setTenorTotal}
+            onReset={() => {
+              setTenorCurrent("");
+              setTenorTotal("");
+            }}
+            detectedTenor={detectedTenor}
+            hasAnyTenorInput={hasAnyTenorInput}
+            hasCompleteTenor={hasCompleteTenor}
+            tenorCurNum={tenorCurNum}
+            tenorTotNum={tenorTotNum}
+            noteExceedsLimit={noteExceedsLimit}
+            previewRuneCount={previewRuneCount}
+            previewNote={previewNote}
+          />
         )}
       </div>
 
@@ -817,13 +686,46 @@ export function TransactionForm({
         />
       </div>
 
+      {editing && confirmDelete && (
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3.5 text-sm">
+          <p className="font-semibold text-destructive">
+            Hapus transaksi ini?
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Saldo dompet dan rekap anggaran terkait akan dikembalikan secara
+            otomatis. Tindakan ini tidak bisa dibatalkan.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => void onDelete()}
+              disabled={pending || submitGuard.locked}
+            >
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Ya, hapus
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmDelete(false)}
+              disabled={pending || submitGuard.locked}
+            >
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-3 pt-1">
-        {editing && (
+        {editing && !confirmDelete && (
           <Button
             type="button"
             variant="outline"
             size="lg"
-            onClick={() => void onDelete()}
+            onClick={() => setConfirmDelete(true)}
             disabled={pending || submitGuard.locked}
             className="text-destructive hover:bg-destructive/10"
             aria-label="Hapus transaksi"

@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+
+	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 
 	"ra-finance-backend/internal/repository"
 )
@@ -50,7 +53,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst interface{}) error {
 	return nil
 }
 
-func handleServiceError(w http.ResponseWriter, err error) {
+func handleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	var valErr *repository.ValidationError
 	switch {
 	case errors.As(err, &valErr):
@@ -64,6 +67,26 @@ func handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, repository.ErrCategoryInUse):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
+		reqID := ""
+		method := ""
+		path := ""
+		if r != nil {
+			reqID = chiMiddleware.GetReqID(r.Context())
+			method = r.Method
+			if r.URL != nil {
+				path = r.URL.Path
+			}
+			slog.ErrorContext(
+				r.Context(),
+				"internal server error",
+				"request_id", reqID,
+				"method", method,
+				"path", path,
+				"error", err,
+			)
+		} else {
+			slog.Error("internal server error", "error", err)
+		}
 		writeError(w, http.StatusInternalServerError, "Terjadi kesalahan pada server.")
 	}
 }

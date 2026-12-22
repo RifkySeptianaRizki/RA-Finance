@@ -7,7 +7,9 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,59 +25,225 @@ func NewTransactionRepository(pool *pgxpool.Pool) *TransactionRepository {
 	return &TransactionRepository{pool: pool}
 }
 
+// EncodeTransactionCursor builds a deterministic keyset pagination token: YYYY-MM-DD|RFC3339Nano|uuid.
+func EncodeTransactionCursor(dateStr string, createdAt time.Time, id string) string {
+	return fmt.Sprintf("%s|%s|%s", dateStr, createdAt.UTC().Format(time.RFC3339Nano), id)
+}
+
+// ParseTransactionCursor validates and decodes a keyset pagination token.
+func ParseTransactionCursor(raw string) (string, time.Time, string, error) {
+	parts := strings.Split(strings.TrimSpace(raw), "|")
+	if len(parts) != 3 {
+		return "", time.Time{}, "", NewValidationError("Format parameter cursor tidak valid.")
+	}
+	if _, err := time.Parse("2006-01-02", parts[0]); err != nil {
+		return "", time.Time{}, "", NewValidationError("Format tanggal pada cursor tidak valid.")
+	}
+	createdAt, err := time.Parse(time.RFC3339Nano, parts[1])
+	if err != nil {
+		return "", time.Time{}, "", NewValidationError("Format waktu pada cursor tidak valid.")
+	}
+	if _, err := uuid.Parse(parts[2]); err != nil {
+		return "", time.Time{}, "", NewValidationError("Format ID pada cursor tidak valid.")
+	}
+	return parts[0], createdAt.UTC(), parts[2], nil
+}
+
+// ListRecent fetches the top-N latest transactions for Dashboard without window-count overhead.
+func (r *TransactionRepository) ListRecent(
+	ctx context.Context,
+	userID string,
+	limit int,
+) ([]model.TransactionWithRelations, error) {
+	ctx, cancel := withQueryTimeout(ctx)
+	defer cancel()
+
+	if limit <= 0 {
+		limit = 5
+	}
+
+	const query = `
+		SELECT
+			t.id::text,
+			t.user_id::text,
+			t.account_id::text,
+			t.to_account_id::text,
+			t.category_id::text,
+			t.amount::double precision,
+			t.type,
+			t.date::text,
+			t.note,
+			t.created_at,
+			c.id::text,
+			c.name,
+			c.icon_name,
+			c.type,
+			COALESCE(c.expense_nature, 'spending_limit'),
+			a.id::text,
+			a.name,
+			a.icon_name,
+			a.color,
+			ta.id::text,
+			ta.name
+		FROM public.transactions t
+		LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
+		LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
+		LEFT JOIN public.accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
+		WHERE t.user_id = $1::uuid
+		ORDER BY t.date DESC, t.created_at DESC, t.id DESC
+		LIMIT $2
+	`
+
+	rows, err := r.pool.Query(ctx, query, userID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list recent transactions: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]model.TransactionWithRelations, 0, limit)
+	for rows.Next() {
+		item, err := scanTransactionRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recent transactions: %w", err)
+	}
+
+	return items, nil
+}
+
 func (r *TransactionRepository) List(
 	ctx context.Context,
 	userID string,
 	filter model.TransactionFilter,
 	monthStart, nextMonthStart string,
-) ([]model.TransactionWithRelations, int, error) {
+) (model.TransactionListResult, error) {
+	var (
+		cursorDate      string
+		cursorCreatedAt time.Time
+		cursorID        string
+	)
+	if filter.Cursor != "" {
+		var err error
+		cursorDate, cursorCreatedAt, cursorID, err = ParseTransactionCursor(filter.Cursor)
+		if err != nil {
+			return model.TransactionListResult{}, err
+		}
+	}
+
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
 
-	conditions := []string{"t.user_id = $1::uuid"}
-	args := []interface{}{userID}
+	baseConditions := []string{"t.user_id = $1::uuid"}
+	baseArgs := []interface{}{userID}
 	argIdx := 2
 
 	if monthStart != "" && nextMonthStart != "" {
-		conditions = append(conditions, fmt.Sprintf("t.date >= $%d::date AND t.date < $%d::date", argIdx, argIdx+1))
-		args = append(args, monthStart, nextMonthStart)
+		baseConditions = append(baseConditions, fmt.Sprintf("t.date >= $%d::date AND t.date < $%d::date", argIdx, argIdx+1))
+		baseArgs = append(baseArgs, monthStart, nextMonthStart)
 		argIdx += 2
 	}
 
 	if filter.AccountID != "" {
-		conditions = append(conditions, fmt.Sprintf("(t.account_id = $%d::uuid OR t.to_account_id = $%d::uuid)", argIdx, argIdx))
-		args = append(args, filter.AccountID)
+		baseConditions = append(baseConditions, fmt.Sprintf("(t.account_id = $%d::uuid OR t.to_account_id = $%d::uuid)", argIdx, argIdx))
+		baseArgs = append(baseArgs, filter.AccountID)
 		argIdx++
 	}
 
 	if filter.CategoryID != "" {
-		conditions = append(conditions, fmt.Sprintf("t.category_id = $%d::uuid", argIdx))
-		args = append(args, filter.CategoryID)
+		baseConditions = append(baseConditions, fmt.Sprintf("t.category_id = $%d::uuid", argIdx))
+		baseArgs = append(baseArgs, filter.CategoryID)
 		argIdx++
 	}
 
 	if filter.Type != "" {
-		conditions = append(conditions, fmt.Sprintf("t.type = $%d", argIdx))
-		args = append(args, filter.Type)
+		baseConditions = append(baseConditions, fmt.Sprintf("t.type = $%d", argIdx))
+		baseArgs = append(baseArgs, filter.Type)
 		argIdx++
 	}
 
 	if filter.Search != "" {
 		searchPattern := "%" + filter.Search + "%"
-		conditions = append(conditions, fmt.Sprintf(
+		baseConditions = append(baseConditions, fmt.Sprintf(
 			"(COALESCE(t.note, '') ILIKE $%d OR COALESCE(c.name, '') ILIKE $%d OR COALESCE(a.name, '') ILIKE $%d OR COALESCE(ta.name, '') ILIKE $%d)",
 			argIdx, argIdx, argIdx, argIdx,
 		))
-		args = append(args, searchPattern)
+		baseArgs = append(baseArgs, searchPattern)
 		argIdx++
+	}
+
+	baseWhere := strings.Join(baseConditions, " AND ")
+
+	// Accurate total count & income/expense summary across the active filter
+	// (avoids total=0 bug when offset >= total and avoids scanning relations when Search is empty).
+	aggJoins := ""
+	if filter.Search != "" {
+		aggJoins = `
+			LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
+			LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
+			LEFT JOIN public.accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
+		`
+	}
+	aggQuery := fmt.Sprintf(`
+		SELECT
+			COUNT(*)::int,
+			COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0)::double precision,
+			COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0)::double precision
+		FROM public.transactions t
+		%s
+		WHERE %s
+	`, aggJoins, baseWhere)
+
+	var (
+		total        int
+		totalIncome  float64
+		totalExpense float64
+	)
+	if err := r.pool.QueryRow(ctx, aggQuery, baseArgs...).Scan(&total, &totalIncome, &totalExpense); err != nil {
+		return model.TransactionListResult{}, fmt.Errorf("aggregate transactions: %w", err)
+	}
+
+	if total == 0 || (filter.Cursor == "" && filter.Offset > 0 && filter.Offset >= total) {
+		return model.TransactionListResult{
+			Items:        []model.TransactionWithRelations{},
+			Total:        total,
+			TotalIncome:  totalIncome,
+			TotalExpense: totalExpense,
+			HasMore:      false,
+			NextCursor:   nil,
+		}, nil
+	}
+
+	conditions := make([]string, len(baseConditions), len(baseConditions)+1)
+	copy(conditions, baseConditions)
+	args := make([]interface{}, len(baseArgs), len(baseArgs)+5)
+	copy(args, baseArgs)
+	itemArgIdx := argIdx
+
+	if filter.Cursor != "" {
+		conditions = append(conditions, fmt.Sprintf(
+			"(t.date, t.created_at, t.id) < ($%d::date, $%d::timestamptz, $%d::uuid)",
+			itemArgIdx, itemArgIdx+1, itemArgIdx+2,
+		))
+		args = append(args, cursorDate, cursorCreatedAt, cursorID)
+		itemArgIdx += 3
 	}
 
 	whereClause := strings.Join(conditions, " AND ")
 
 	limitClause := ""
 	if filter.Limit > 0 {
-		limitClause = fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
-		args = append(args, filter.Limit, filter.Offset)
+		fetchLimit := filter.Limit + 1
+		if filter.Cursor != "" {
+			limitClause = fmt.Sprintf(" LIMIT $%d", itemArgIdx)
+			args = append(args, fetchLimit)
+		} else {
+			limitClause = fmt.Sprintf(" LIMIT $%d OFFSET $%d", itemArgIdx, itemArgIdx+1)
+			args = append(args, fetchLimit, filter.Offset)
+		}
 	}
 
 	query := fmt.Sprintf(`
@@ -94,47 +262,61 @@ func (r *TransactionRepository) List(
 			c.name,
 			c.icon_name,
 			c.type,
+			COALESCE(c.expense_nature, 'spending_limit'),
 			a.id::text,
 			a.name,
 			a.icon_name,
 			a.color,
 			ta.id::text,
-			ta.name,
-			COUNT(*) OVER()::int AS total_count
+			ta.name
 		FROM public.transactions t
 		LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
 		LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
 		LEFT JOIN public.accounts ta ON ta.id = t.to_account_id AND ta.user_id = t.user_id
 		WHERE %s
-		ORDER BY t.date DESC, t.created_at DESC%s
+		ORDER BY t.date DESC, t.created_at DESC, t.id DESC%s
 	`, whereClause, limitClause)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("list transactions: %w", err)
+		return model.TransactionListResult{}, fmt.Errorf("list transactions: %w", err)
 	}
 	defer rows.Close()
 
 	items := make([]model.TransactionWithRelations, 0)
-	total := 0
 	for rows.Next() {
-		item, rowTotal, err := scanTransactionWithRelations(rows)
+		item, err := scanTransactionRow(rows)
 		if err != nil {
-			return nil, 0, err
+			return model.TransactionListResult{}, err
 		}
-		total = rowTotal
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate transactions: %w", err)
+		return model.TransactionListResult{}, fmt.Errorf("iterate transactions: %w", err)
 	}
 
-	return items, total, nil
+	hasMore := false
+	var nextCursor *string
+	if filter.Limit > 0 && len(items) > filter.Limit {
+		hasMore = true
+		items = items[:filter.Limit]
+		last := items[len(items)-1]
+		cur := EncodeTransactionCursor(last.Date, last.CreatedAt, last.ID)
+		nextCursor = &cur
+	}
+
+	return model.TransactionListResult{
+		Items:        items,
+		Total:        total,
+		TotalIncome:  totalIncome,
+		TotalExpense: totalExpense,
+		HasMore:      hasMore,
+		NextCursor:   nextCursor,
+	}, nil
 }
 
 // Create inserts a transaction atomically after verifying ownership of referenced accounts & category
-// and locking affected account rows to guarantee balances never drop below zero.
-// Balance updates are intentionally NOT executed in Go because PostgreSQL trigger `trg_transaction_balance` handles them.
+// and locking ALL affected account rows in deterministic order to prevent deadlocks and negative balances.
 func (r *TransactionRepository) Create(ctx context.Context, userID string, input model.TransactionInput) (model.TransactionWithRelations, error) {
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
@@ -193,9 +375,8 @@ func (r *TransactionRepository) Create(ctx context.Context, userID string, input
 	return item, nil
 }
 
-// Update modifies a transaction atomically after verifying ownership, locking affected accounts,
-// and verifying net balance deltas will not make any wallet balance negative.
-// Balance updates are intentionally NOT executed in Go because PostgreSQL trigger `trg_transaction_balance` handles them.
+// Update modifies a transaction atomically after verifying ownership, locking ALL affected accounts
+// in deterministic order, and verifying net balance deltas will not make non-credit wallets negative.
 func (r *TransactionRepository) Update(ctx context.Context, userID, id string, input model.TransactionInput) (model.TransactionWithRelations, error) {
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
@@ -285,8 +466,7 @@ func (r *TransactionRepository) Update(ctx context.Context, userID, id string, i
 	return item, nil
 }
 
-// Delete removes a user's transaction atomically after ensuring reversing it won't leave any wallet negative.
-// PostgreSQL trigger `trg_transaction_balance` reverses the balance effect.
+// Delete removes a user's transaction atomically after locking affected accounts and ensuring reversing it won't leave non-credit wallets negative.
 func (r *TransactionRepository) Delete(ctx context.Context, userID, id string) error {
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
@@ -375,11 +555,37 @@ func ComputeBalanceDeltasCents(prev, next *TxBalanceEffect) map[string]int64 {
 	return deltas
 }
 
+// SortedDeltaAccountIDs returns ALL distinct non-empty account IDs involved in deltasCents
+// (both negative and positive/zero deltas) sorted deterministically to prevent deadlocks.
+func SortedDeltaAccountIDs(deltasCents map[string]int64) []string {
+	ids := make([]string, 0, len(deltasCents))
+	for id := range deltasCents {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 // ValidateBalanceDeltasCents ensures no account with a negative net delta falls below zero.
 func ValidateBalanceDeltasCents(balancesCents map[string]int64, names map[string]string, deltasCents map[string]int64) error {
+	return ValidateAccountBalancesCents(balancesCents, names, nil, deltasCents)
+}
+
+// ValidateAccountBalancesCents ensures no non-credit account with a negative net delta falls below zero.
+func ValidateAccountBalancesCents(
+	balancesCents map[string]int64,
+	names map[string]string,
+	accountTypes map[string]model.AccountType,
+	deltasCents map[string]int64,
+) error {
 	ids := make([]string, 0, len(deltasCents))
 	for id, d := range deltasCents {
 		if d < 0 {
+			if accountTypes != nil && accountTypes[id] == model.AccountTypeCredit {
+				continue
+			}
 			ids = append(ids, id)
 		}
 	}
@@ -404,34 +610,32 @@ func ValidateBalanceDeltasCents(balancesCents map[string]int64, names map[string
 }
 
 func lockAndCheckAccountBalances(ctx context.Context, tx pgx.Tx, userID string, deltasCents map[string]int64) error {
-	ids := make([]string, 0, len(deltasCents))
-	for id, d := range deltasCents {
-		if d < 0 {
-			ids = append(ids, id)
-		}
-	}
+	// Lock ALL affected accounts (both negative and positive deltas) in sorted order
+	// so concurrent opposing transfers (A->B and B->A) can never deadlock inside triggers.
+	ids := SortedDeltaAccountIDs(deltasCents)
 	if len(ids) == 0 {
 		return nil
 	}
-	sort.Strings(ids) // deterministic lock ordering prevents deadlocks
 
 	balancesCents := make(map[string]int64, len(ids))
 	names := make(map[string]string, len(ids))
+	accountTypes := make(map[string]model.AccountType, len(ids))
 
 	for _, id := range ids {
 		var (
-			name  string
-			cents int64
+			name    string
+			accType string
+			cents   int64
 		)
 		err := tx.QueryRow(
 			ctx,
-			`SELECT name, ROUND(balance * 100)::bigint
+			`SELECT name, type, ROUND(balance * 100)::bigint
 			 FROM public.accounts
 			 WHERE id = $1::uuid AND user_id = $2::uuid
 			 FOR UPDATE`,
 			id,
 			userID,
-		).Scan(&name, &cents)
+		).Scan(&name, &accType, &cents)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return NewValidationError("Dompet tidak ditemukan.")
@@ -439,10 +643,11 @@ func lockAndCheckAccountBalances(ctx context.Context, tx pgx.Tx, userID string, 
 			return fmt.Errorf("lock account balance: %w", err)
 		}
 		names[id] = name
+		accountTypes[id] = model.AccountType(accType)
 		balancesCents[id] = cents
 	}
 
-	return ValidateBalanceDeltasCents(balancesCents, names, deltasCents)
+	return ValidateAccountBalancesCents(balancesCents, names, accountTypes, deltasCents)
 }
 
 func mapBalanceTriggerError(err error, action string) error {
@@ -553,13 +758,13 @@ func fetchTransactionByID(ctx context.Context, tx pgx.Tx, userID, id string) (mo
 			c.name,
 			c.icon_name,
 			c.type,
+			COALESCE(c.expense_nature, 'spending_limit'),
 			a.id::text,
 			a.name,
 			a.icon_name,
 			a.color,
 			ta.id::text,
-			ta.name,
-			1::int AS total_count
+			ta.name
 		FROM public.transactions t
 		LEFT JOIN public.categories c ON c.id = t.category_id AND c.user_id = t.user_id
 		LEFT JOIN public.accounts a ON a.id = t.account_id AND a.user_id = t.user_id
@@ -579,20 +784,20 @@ func fetchTransactionByID(ctx context.Context, tx pgx.Tx, userID, id string) (mo
 		}
 		return model.TransactionWithRelations{}, ErrNotFound
 	}
-	item, _, err := scanTransactionWithRelations(rows)
+	item, err := scanTransactionRow(rows)
 	if err != nil {
 		return model.TransactionWithRelations{}, err
 	}
 	return item, nil
 }
 
-func scanTransactionWithRelations(rows pgx.Rows) (model.TransactionWithRelations, int, error) {
+func scanTransactionRow(rows pgx.Rows) (model.TransactionWithRelations, error) {
 	var item model.TransactionWithRelations
 	var (
-		catID, catName, catIcon, catType     *string
-		accID, accName, accIcon, accColor    *string
-		toAccID, toAccName                   *string
-		totalCount                           int
+		catID, catName, catIcon, catType *string
+		catExpenseNature                 string
+		accID, accName, accIcon, accColor *string
+		toAccID, toAccName                *string
 	)
 
 	if err := rows.Scan(
@@ -610,23 +815,24 @@ func scanTransactionWithRelations(rows pgx.Rows) (model.TransactionWithRelations
 		&catName,
 		&catIcon,
 		&catType,
+		&catExpenseNature,
 		&accID,
 		&accName,
 		&accIcon,
 		&accColor,
 		&toAccID,
 		&toAccName,
-		&totalCount,
 	); err != nil {
-		return model.TransactionWithRelations{}, 0, fmt.Errorf("scan transaction: %w", err)
+		return model.TransactionWithRelations{}, fmt.Errorf("scan transaction: %w", err)
 	}
 
 	if catID != nil && catName != nil && catType != nil {
 		item.Category = &model.TransactionCategoryRel{
-			ID:       *catID,
-			Name:     *catName,
-			IconName: catIcon,
-			Type:     model.CategoryKind(*catType),
+			ID:            *catID,
+			Name:          *catName,
+			IconName:      catIcon,
+			Type:          model.CategoryKind(*catType),
+			ExpenseNature: catExpenseNature,
 		}
 	}
 	if accID != nil && accName != nil {
@@ -644,5 +850,5 @@ func scanTransactionWithRelations(rows pgx.Rows) (model.TransactionWithRelations
 		}
 	}
 
-	return item, totalCount, nil
+	return item, nil
 }

@@ -23,8 +23,8 @@ type FinanceUseCases interface {
 	ListAccounts(ctx context.Context, userID string) ([]model.Account, error)
 	CreateAccount(ctx context.Context, userID string, input model.AccountInput) (model.Account, error)
 	UpdateAccount(ctx context.Context, userID, id string, input model.AccountInput) (model.Account, error)
-	DeleteAccount(ctx context.Context, userID, id string) error
-	ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) ([]model.TransactionWithRelations, int, model.PeriodInfo, error)
+	DeleteAccount(ctx context.Context, userID, id string, archive bool) (bool, error)
+	ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) (model.TransactionListResult, model.PeriodInfo, error)
 	CreateTransaction(ctx context.Context, userID string, input model.TransactionInput) (model.TransactionWithRelations, error)
 	UpdateTransaction(ctx context.Context, userID, id string, input model.TransactionInput) (model.TransactionWithRelations, error)
 	DeleteTransaction(ctx context.Context, userID, id string) error
@@ -87,7 +87,7 @@ func (h *Handler) GetDashboard(w http.ResponseWriter, r *http.Request) {
 
 	data, err := h.svc.GetDashboard(r.Context(), userID, month, year, todayStr)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -101,7 +101,7 @@ func (h *Handler) ListAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 	accounts, err := h.svc.ListAccounts(r.Context(), userID)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, accounts)
@@ -115,12 +115,12 @@ func (h *Handler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	var input model.AccountInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	acc, err := h.svc.CreateAccount(r.Context(), userID, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, acc)
@@ -135,15 +135,34 @@ func (h *Handler) UpdateAccount(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var input model.AccountInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	acc, err := h.svc.UpdateAccount(r.Context(), userID, id, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, acc)
+}
+
+func (h *Handler) ArchiveAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk kembali.")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	archived, err := h.svc.DeleteAccount(r.Context(), userID, id, true)
+	if err != nil {
+		handleServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"deleted":  !archived,
+		"archived": archived,
+		"id":       id,
+	})
 }
 
 func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -153,13 +172,16 @@ func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if err := h.svc.DeleteAccount(r.Context(), userID, id); err != nil {
-		handleServiceError(w, err)
+	archiveMode := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("mode")), "archive")
+	archived, err := h.svc.DeleteAccount(r.Context(), userID, id, archiveMode)
+	if err != nil {
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"deleted": true,
-		"id":      id,
+		"deleted":  !archived,
+		"archived": archived,
+		"id":       id,
 	})
 }
 
@@ -185,6 +207,11 @@ func (h *Handler) ListTransactions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		limit = v
+	}
+
+	cursor := strings.TrimSpace(q.Get("cursor"))
+	if cursor != "" && limit == 0 {
+		limit = 30
 	}
 
 	offset := 0
@@ -221,20 +248,25 @@ func (h *Handler) ListTransactions(w http.ResponseWriter, r *http.Request) {
 		CategoryID: strings.TrimSpace(q.Get("category_id")),
 		Type:       strings.TrimSpace(q.Get("type")),
 		Search:     search,
+		Cursor:     cursor,
 		Limit:      limit,
 		Offset:     offset,
 	}
 
-	items, total, period, err := h.svc.ListTransactions(r.Context(), userID, filter)
+	res, period, err := h.svc.ListTransactions(r.Context(), userID, filter)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 
-	writeJSONWithMeta(w, http.StatusOK, items, map[string]interface{}{
-		"total":           total,
+	writeJSONWithMeta(w, http.StatusOK, res.Items, map[string]interface{}{
+		"total":           res.Total,
 		"limit":           limit,
 		"offset":          offset,
+		"has_more":        res.HasMore,
+		"next_cursor":     res.NextCursor,
+		"total_income":    res.TotalIncome,
+		"total_expense":   res.TotalExpense,
 		"cycle_start_day": period.CycleStartDay,
 		"period_start":    period.PeriodStart,
 		"period_end":      period.PeriodEnd,
@@ -249,12 +281,12 @@ func (h *Handler) CreateTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	var input model.TransactionInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	tx, err := h.svc.CreateTransaction(r.Context(), userID, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, tx)
@@ -269,12 +301,12 @@ func (h *Handler) UpdateTransaction(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var input model.TransactionInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	tx, err := h.svc.UpdateTransaction(r.Context(), userID, id, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, tx)
@@ -288,7 +320,7 @@ func (h *Handler) DeleteTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteTransaction(r.Context(), userID, id); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -311,7 +343,7 @@ func (h *Handler) ListBudgets(w http.ResponseWriter, r *http.Request) {
 	todayStr := strings.TrimSpace(r.URL.Query().Get("today"))
 	budgets, period, err := h.svc.ListBudgets(r.Context(), userID, month, year, todayStr)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSONWithMeta(w, http.StatusOK, budgets, period)
@@ -325,12 +357,12 @@ func (h *Handler) CreateBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	var input model.BudgetCreateInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	budget, err := h.svc.CreateBudget(r.Context(), userID, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, budget)
@@ -345,12 +377,12 @@ func (h *Handler) UpdateBudget(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var input model.BudgetUpdateInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	budget, err := h.svc.UpdateBudget(r.Context(), userID, id, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, budget)
@@ -364,7 +396,7 @@ func (h *Handler) DeleteBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteBudget(r.Context(), userID, id); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -381,7 +413,7 @@ func (h *Handler) ListCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	categories, err := h.svc.ListCategories(r.Context(), userID)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, categories)
@@ -395,12 +427,12 @@ func (h *Handler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 	}
 	var input model.CategoryInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	cat, err := h.svc.CreateCategory(r.Context(), userID, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, cat)
@@ -415,12 +447,12 @@ func (h *Handler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var input model.CategoryInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	cat, err := h.svc.UpdateCategory(r.Context(), userID, id, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, cat)
@@ -434,7 +466,7 @@ func (h *Handler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteCategory(r.Context(), userID, id); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -451,7 +483,7 @@ func (h *Handler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	profile, err := h.svc.GetProfile(r.Context(), user)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, profile)
@@ -465,12 +497,12 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	var input model.ProfileInput
 	if err := decodeJSON(w, r, &input); err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	profile, err := h.svc.UpdateProfile(r.Context(), user, input)
 	if err != nil {
-		handleServiceError(w, err)
+		handleServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, profile)

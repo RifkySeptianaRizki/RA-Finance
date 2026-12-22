@@ -33,6 +33,7 @@ export function CategoryForm({
   const [icon, setIcon] = React.useState<string>(
     initial?.icon_name ?? CATEGORY_ICON_OPTIONS[0],
   );
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
@@ -258,13 +259,44 @@ export function CategoryForm({
         </div>
       </div>
 
+      {editing && confirmDelete && (
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <p className="font-medium text-destructive">Hapus kategori ini?</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Kategori yang sudah digunakan pada transaksi atau anggaran aktif
+            tidak dapat dihapus demi menjaga keutuhan riwayat keuangan Anda.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => void onDelete()}
+              disabled={pending || submitGuard.locked}
+            >
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Ya, hapus
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmDelete(false)}
+              disabled={pending || submitGuard.locked}
+            >
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-3 pt-1">
-        {editing && (
+        {editing && !confirmDelete && (
           <Button
             type="button"
             variant="outline"
             size="lg"
-            onClick={() => void onDelete()}
+            onClick={() => setConfirmDelete(true)}
             disabled={pending || submitGuard.locked}
             className="text-destructive hover:bg-destructive/10"
             aria-label="Hapus kategori"

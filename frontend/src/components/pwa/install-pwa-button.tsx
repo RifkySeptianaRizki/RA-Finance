@@ -186,7 +186,7 @@ export function InstallPWAButton({
               Install Aplikasi
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              Buka M-Finance langsung dari layar utama
+              Buka RA Finance langsung dari layar utama
             </p>
           </div>
         </div>

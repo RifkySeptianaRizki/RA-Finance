@@ -22,12 +22,6 @@ export function Toaster(props: ToasterProps) {
       duration={TOAST_DURATION_MS}
       swipeDirections={["top", "right"]}
       className="z-[100]"
-      style={{
-        top: "calc(env(safe-area-inset-top, 0px) + 76px)",
-        right: "16px",
-        left: "auto",
-        zIndex: 100,
-      }}
       icons={{
         close: <X className="h-3.5 w-3.5" strokeWidth={2.4} />,
         success: (
@@ -60,7 +54,7 @@ export function Toaster(props: ToasterProps) {
         unstyled: true,
         classNames: {
           toast:
-            "relative flex w-full items-start gap-3.5 rounded-3xl border border-white/15 bg-[#141814]/80 pl-4 pr-10 py-3.5 text-foreground backdrop-blur-2xl shadow-[0_16px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.2)]",
+            "flex w-full items-start gap-3.5 rounded-3xl border border-white/15 bg-[#141814]/80 pl-4 pr-10 py-3.5 text-foreground backdrop-blur-2xl shadow-[0_16px_36px_-8px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.2)]",
           success: "text-[#efffc4]",
           error: "text-rose-100",
           warning: "text-amber-100",

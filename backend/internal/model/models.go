@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type AccountType string
 
@@ -81,6 +84,7 @@ type Account struct {
 	AccountNumber *string     `json:"account_number"`
 	IconName      *string     `json:"icon_name"`
 	Color         *string     `json:"color"`
+	IsArchived    bool        `json:"is_archived"`
 	CreatedAt     time.Time   `json:"created_at"`
 	TxCount       int         `json:"tx_count"`
 }
@@ -135,6 +139,15 @@ type TransactionWithRelations struct {
 	Category  *TransactionCategoryRel  `json:"category"`
 	Account   *TransactionAccountRel   `json:"account"`
 	ToAccount *TransactionToAccountRel `json:"to_account"`
+}
+
+type TransactionListResult struct {
+	Items        []TransactionWithRelations
+	Total        int
+	TotalIncome  float64
+	TotalExpense float64
+	HasMore      bool
+	NextCursor   *string
 }
 
 // Budget mirrors public.budgets.
@@ -215,11 +228,12 @@ type TransactionFilter struct {
 	Month      *int
 	Year       *int
 	Today      string
-	Range      string // "month" | "all"
+	Range      string // "today" | "week" | "month" | "all"
 	AccountID  string
 	CategoryID string
 	Type       string
 	Search     string
+	Cursor     string // keyset cursor: YYYY-MM-DD|RFC3339Nano|uuid
 	Limit      int
 	Offset     int
 }
@@ -242,6 +256,24 @@ type CategoryInput struct {
 
 type ProfileInput struct {
 	FullName      *string `json:"full_name"`
+	FullNameSet   bool    `json:"-"`
 	AvatarURL     *string `json:"avatar_url"`
+	AvatarURLSet  bool    `json:"-"`
 	CycleStartDay *int    `json:"cycle_start_day"`
+}
+
+func (p *ProfileInput) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	type alias ProfileInput
+	var decoded alias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*p = ProfileInput(decoded)
+	_, p.FullNameSet = raw["full_name"]
+	_, p.AvatarURLSet = raw["avatar_url"]
+	return nil
 }

@@ -1,4 +1,5 @@
 import { LogoMark } from "./logo";
+import { GrainyBackdrop } from "./grainy-backdrop";
 
 interface AppLoadingScreenProps {
   message?: string;
@@ -8,10 +9,8 @@ export function AppLoadingScreen({
   message = "Menyiapkan ruang keuanganmu...",
 }: AppLoadingScreenProps) {
   return (
-    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-[#0a0c0a] px-6 text-foreground">
-      {/* Ambient lime & emerald liquid aura */}
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/15 blur-[110px]" />
-      <div className="pointer-events-none absolute left-1/2 top-[44%] h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-[70px]" />
+    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-[#090909] px-6 text-foreground">
+      <GrainyBackdrop />
 
       <div className="relative z-10 flex flex-col items-center">
         {/* Liquid glass orb pedestal */}
@@ -22,8 +21,8 @@ export function AppLoadingScreen({
 
         {/* Brand wordmark */}
         <div className="mt-5 text-center">
-          <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            M<span className="text-primary">·</span>Finance
+          <h1 className="font-brand text-2xl tracking-wide text-[#C2F13C]">
+            Finance
           </h1>
           <p className="mt-1 text-xs font-medium tracking-wide text-white/55">
             {message}

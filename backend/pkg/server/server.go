@@ -58,7 +58,7 @@ func New(ctx context.Context, opts Options) (http.Handler, *pgxpool.Pool, *confi
 		profileRepo,
 	)
 
-	verifier := middleware.NewVerifier(cfg.SupabaseJWTSecret, cfg.SupabaseJWKSURL)
+	verifier := middleware.NewVerifier(cfg.SupabaseJWTSecret, cfg.SupabaseJWKSURL).WithSupabaseURL(cfg.SupabaseURL)
 	h := handler.NewHandler(svc, pool)
 	router := handler.NewRouter(h, verifier, cfg.AllowedOrigins, cfg.RequestTimeout)
 

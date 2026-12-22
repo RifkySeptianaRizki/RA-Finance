@@ -282,6 +282,9 @@ func ValidateAndNormalizeCategory(input model.CategoryInput) (model.CategoryInpu
 }
 
 func ValidateAndNormalizeProfile(input model.ProfileInput) (model.ProfileInput, error) {
+	fullNameSet := input.FullNameSet || input.FullName != nil
+	avatarURLSet := input.AvatarURLSet || input.AvatarURL != nil
+
 	fullName := trimOptionalString(input.FullName)
 	if fullName != nil && utf8.RuneCountInString(*fullName) > 100 {
 		return model.ProfileInput{}, repository.NewValidationError("Nama lengkap terlalu panjang (maksimal 100 karakter).")
@@ -295,7 +298,9 @@ func ValidateAndNormalizeProfile(input model.ProfileInput) (model.ProfileInput, 
 	}
 	return model.ProfileInput{
 		FullName:      fullName,
+		FullNameSet:   fullNameSet,
 		AvatarURL:     avatarURL,
+		AvatarURLSet:  avatarURLSet,
 		CycleStartDay: input.CycleStartDay,
 	}, nil
 }

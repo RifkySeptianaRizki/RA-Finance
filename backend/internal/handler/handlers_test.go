@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,11 +43,17 @@ type mockPinger struct {
 func (m mockPinger) Ping(ctx context.Context) error { return m.err }
 
 type mockFinanceService struct {
-	accountsResp []model.Account
-	txCreateResp model.TransactionWithRelations
-	lastTxInput  *model.TransactionInput
-	budgetResp   model.Budget
-	profileResp  model.Profile
+	accountsResp     []model.Account
+	txCreateResp     model.TransactionWithRelations
+	txListResult     *model.TransactionListResult
+	lastTxFilter     *model.TransactionFilter
+	lastTxInput      *model.TransactionInput
+	lastArchiveFlag  bool
+	categoryInUse    bool
+	existingCatType  model.CategoryKind
+	budgetResp       model.Budget
+	profileResp      model.Profile
+	lastProfileInput *model.ProfileInput
 }
 
 func (m *mockFinanceService) GetDashboard(ctx context.Context, userID string, month, year *int, todayStr string) (model.DashboardData, error) {
@@ -95,12 +103,30 @@ func (m *mockFinanceService) UpdateAccount(ctx context.Context, userID, id strin
 	}, nil
 }
 
-func (m *mockFinanceService) DeleteAccount(ctx context.Context, userID, id string) error {
-	return nil
+func (m *mockFinanceService) DeleteAccount(ctx context.Context, userID, id string, archive bool) (bool, error) {
+	m.lastArchiveFlag = archive
+	return archive, nil
 }
 
-func (m *mockFinanceService) ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) ([]model.TransactionWithRelations, int, model.PeriodInfo, error) {
-	return []model.TransactionWithRelations{}, 0, model.PeriodInfo{CycleStartDay: 1}, nil
+func (m *mockFinanceService) ListTransactions(ctx context.Context, userID string, filter model.TransactionFilter) (model.TransactionListResult, model.PeriodInfo, error) {
+	if filter.Cursor != "" {
+		if _, _, _, err := repository.ParseTransactionCursor(filter.Cursor); err != nil {
+			return model.TransactionListResult{}, model.PeriodInfo{}, err
+		}
+	}
+	fCopy := filter
+	m.lastTxFilter = &fCopy
+	if m.txListResult != nil {
+		return *m.txListResult, model.PeriodInfo{
+			CycleStartDay: 1,
+			PeriodStart:   "2026-12-01",
+			PeriodEnd:     "2026-12-31",
+		}, nil
+	}
+	return model.TransactionListResult{
+		Items: []model.TransactionWithRelations{},
+		Total: 0,
+	}, model.PeriodInfo{CycleStartDay: 1}, nil
 }
 
 func (m *mockFinanceService) CreateTransaction(ctx context.Context, userID string, input model.TransactionInput) (model.TransactionWithRelations, error) {
@@ -172,10 +198,16 @@ func (m *mockFinanceService) UpdateCategory(ctx context.Context, userID, id stri
 	if err != nil {
 		return model.Category{}, err
 	}
+	if m.categoryInUse && m.existingCatType != "" && m.existingCatType != norm.Type {
+		return model.Category{}, repository.NewValidationError("Tipe kategori tidak dapat diubah karena sudah digunakan dalam transaksi atau anggaran.")
+	}
 	return model.Category{ID: id, UserID: userID, Name: norm.Name, Type: norm.Type, ExpenseNature: norm.ExpenseNature, IconName: norm.IconName}, nil
 }
 
 func (m *mockFinanceService) DeleteCategory(ctx context.Context, userID, id string) error {
+	if m.categoryInUse {
+		return repository.ErrCategoryInUse
+	}
 	return nil
 }
 
@@ -188,19 +220,50 @@ func (m *mockFinanceService) UpdateProfile(ctx context.Context, user middleware.
 	if err != nil {
 		return model.Profile{}, err
 	}
-	day := 1
+	m.lastProfileInput = &norm
+
+	fullName := m.profileResp.FullName
+	if norm.FullNameSet {
+		fullName = norm.FullName
+	}
+	avatarURL := m.profileResp.AvatarURL
+	if norm.AvatarURLSet {
+		avatarURL = norm.AvatarURL
+	}
+	day := m.profileResp.CycleStartDay
+	if day == 0 {
+		day = 1
+	}
 	if norm.CycleStartDay != nil {
 		day = *norm.CycleStartDay
 	}
-	return model.Profile{ID: user.UserID, Email: user.Email, FullName: norm.FullName, AvatarURL: norm.AvatarURL, CycleStartDay: day}, nil
+	m.profileResp = model.Profile{
+		ID:            user.UserID,
+		Email:         user.Email,
+		FullName:      fullName,
+		AvatarURL:     avatarURL,
+		CycleStartDay: day,
+	}
+	return m.profileResp, nil
 }
 
 func signHS256Token(t *testing.T, secret, sub string, exp time.Time) string {
 	t.Helper()
+	return signHS256TokenWithClaims(t, secret, sub, "authenticated", "", exp)
+}
+
+func signHS256TokenWithClaims(t *testing.T, secret, sub, aud, iss string, exp time.Time) string {
+	t.Helper()
+	var audClaims jwt.ClaimStrings
+	if aud != "" {
+		audClaims = jwt.ClaimStrings{aud}
+	}
 	claims := middleware.SupabaseClaims{
 		Email: "user@example.com",
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   sub,
+			Audience:  audClaims,
+			Issuer:    iss,
 			ExpiresAt: jwt.NewNumericDate(exp),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
@@ -279,6 +342,41 @@ func TestAuthMiddleware(t *testing.T) {
 		}
 	})
 
+	t.Run("missing or non-authenticated audience returns 401", func(t *testing.T) {
+		tok := signHS256TokenWithClaims(t, testJWTSecret, testUserID, "anon", "", time.Now().Add(time.Hour))
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for aud=anon, got %d", rec.Code)
+		}
+	})
+
+	t.Run("issuer mismatch rejected when SUPABASE_URL is configured", func(t *testing.T) {
+		strictVerifier := middleware.NewVerifier(testJWTSecret, "").WithSupabaseURL("https://proj.supabase.co")
+		strictRouter := handler.NewRouter(handler.NewHandler(svc, mockPinger{}), strictVerifier, []string{"http://localhost:5173"}, 5*time.Second)
+
+		badIssTok := signHS256TokenWithClaims(t, testJWTSecret, testUserID, "authenticated", "https://evil.supabase.co/auth/v1", time.Now().Add(time.Hour))
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
+		req.Header.Set("Authorization", "Bearer "+badIssTok)
+		rec := httptest.NewRecorder()
+		strictRouter.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for wrong issuer, got %d", rec.Code)
+		}
+
+		goodIssTok := signHS256TokenWithClaims(t, testJWTSecret, testUserID, "authenticated", "https://proj.supabase.co/auth/v1", time.Now().Add(time.Hour))
+		reqOk := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
+		reqOk.Header.Set("Authorization", "Bearer "+goodIssTok)
+		recOk := httptest.NewRecorder()
+		strictRouter.ServeHTTP(recOk, reqOk)
+		if recOk.Code != http.StatusOK {
+			t.Fatalf("expected 200 for matching issuer, got %d", recOk.Code)
+		}
+	})
+
 	t.Run("valid HS256 token passes and reaches handler", func(t *testing.T) {
 		tok := signHS256Token(t, testJWTSecret, testUserID, time.Now().Add(time.Hour))
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
@@ -291,7 +389,7 @@ func TestAuthMiddleware(t *testing.T) {
 		}
 	})
 
-	t.Run("valid ES256 JWKS token passes", func(t *testing.T) {
+	t.Run("valid ES256 JWKS token passes and singleflight deduplicates concurrent refreshes", func(t *testing.T) {
 		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
 			t.Fatalf("generate key: %v", err)
@@ -316,8 +414,11 @@ func TestAuthMiddleware(t *testing.T) {
 			t.Fatalf("marshal jwks: %v", err)
 		}
 
+		var fetchCount atomic.Int32
 		mockHTTP := &http.Client{
 			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				fetchCount.Add(1)
+				time.Sleep(25 * time.Millisecond)
 				rec := httptest.NewRecorder()
 				rec.WriteHeader(http.StatusOK)
 				_, _ = rec.Write(jwksBody)
@@ -332,6 +433,7 @@ func TestAuthMiddleware(t *testing.T) {
 			Email: "es256@example.com",
 			RegisteredClaims: jwt.RegisteredClaims{
 				Subject:   testUserID,
+				Audience:  jwt.ClaimStrings{"authenticated"},
 				ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 			},
 		}
@@ -342,13 +444,24 @@ func TestAuthMiddleware(t *testing.T) {
 			t.Fatalf("sign es256: %v", err)
 		}
 
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
-		req.Header.Set("Authorization", "Bearer "+signed)
-		rec := httptest.NewRecorder()
-		esRouter.ServeHTTP(rec, req)
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				req := httptest.NewRequest(http.MethodGet, "/api/v1/accounts", nil)
+				req.Header.Set("Authorization", "Bearer "+signed)
+				rec := httptest.NewRecorder()
+				esRouter.ServeHTTP(rec, req)
+				if rec.Code != http.StatusOK {
+					t.Errorf("expected 200 for ES256 token, got %d: %s", rec.Code, rec.Body.String())
+				}
+			}()
+		}
+		wg.Wait()
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("expected 200 for ES256 token, got %d: %s", rec.Code, rec.Body.String())
+		if got := fetchCount.Load(); got != 1 {
+			t.Fatalf("expected singleflight to coalesce JWKS refresh into 1 HTTP request, got %d", got)
 		}
 	})
 }
@@ -494,7 +607,6 @@ func TestTransactionAndBudgetValidation(t *testing.T) {
 }
 
 func TestNullableJSONSerializationParity(t *testing.T) {
-	// Verify pointer fields serialize as JSON `null`, not "" or 0.
 	acc := model.Account{
 		ID:            testAccountID,
 		UserID:        testUserID,
@@ -504,6 +616,7 @@ func TestNullableJSONSerializationParity(t *testing.T) {
 		AccountNumber: nil,
 		IconName:      nil,
 		Color:         nil,
+		IsArchived:    false,
 		CreatedAt:     time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC),
 	}
 
@@ -526,6 +639,9 @@ func TestNullableJSONSerializationParity(t *testing.T) {
 		if val != nil {
 			t.Fatalf("expected key %q to serialize as null, got %#v", nullableKey, val)
 		}
+	}
+	if data["is_archived"] != false {
+		t.Fatalf("expected is_archived=false in JSON, got %#v", data["is_archived"])
 	}
 
 	tx := model.TransactionWithRelations{
@@ -557,22 +673,9 @@ func TestNullableJSONSerializationParity(t *testing.T) {
 		!bytes.Contains(txBytes, []byte(`"to_account":null`)) {
 		t.Fatalf("expected nullable transaction fields to serialize as null, got %s", string(txBytes))
 	}
-
-	// Ensure NaN rejection works directly in validation
-	_, _, err = service.ValidateAndNormalizeAccount(model.AccountInput{
-		Name: "Cash",
-		Type: model.AccountTypeCash,
-	}, true)
-	if err != nil {
-		t.Fatalf("unexpected error for valid account: %v", err)
-	}
-
-	if err := repository.NewValidationError("test"); err == nil {
-		t.Fatal("expected non-nil validation error")
-	}
 }
 
-func TestCycleWindowAndProfileValidation(t *testing.T) {
+func TestCycleWindowAndPartialProfileUpdate(t *testing.T) {
 	loc := time.FixedZone("WIB", 7*3600)
 
 	cases := []struct {
@@ -634,7 +737,15 @@ func TestCycleWindowAndProfileValidation(t *testing.T) {
 		})
 	}
 
-	svc := &mockFinanceService{}
+	initialName := "Rifky"
+	svc := &mockFinanceService{
+		profileResp: model.Profile{
+			ID:            testUserID,
+			Email:         "user@example.com",
+			FullName:      &initialName,
+			CycleStartDay: 1,
+		},
+	}
 	verifier := middleware.NewVerifier(testJWTSecret, "")
 	router := handler.NewRouter(handler.NewHandler(svc, mockPinger{}), verifier, []string{"http://localhost:5173"}, 5*time.Second)
 	tok := signHS256Token(t, testJWTSecret, testUserID, time.Now().Add(time.Hour))
@@ -650,13 +761,33 @@ func TestCycleWindowAndProfileValidation(t *testing.T) {
 		}
 	}
 
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/profile", strings.NewReader(`{"full_name":"Rifky","cycle_start_day":15}`))
-	req.Header.Set("Authorization", "Bearer "+tok)
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for valid cycle_start_day=15, got %d: %s", rec.Code, rec.Body.String())
+	// Partial update of cycle_start_day ONLY must NOT overwrite full_name to null
+	reqPartial := httptest.NewRequest(http.MethodPut, "/api/v1/profile", strings.NewReader(`{"cycle_start_day":25}`))
+	reqPartial.Header.Set("Authorization", "Bearer "+tok)
+	reqPartial.Header.Set("Content-Type", "application/json")
+	recPartial := httptest.NewRecorder()
+	router.ServeHTTP(recPartial, reqPartial)
+	if recPartial.Code != http.StatusOK {
+		t.Fatalf("expected 200 for partial cycle_start_day=25, got %d: %s", recPartial.Code, recPartial.Body.String())
+	}
+	if svc.lastProfileInput == nil || svc.lastProfileInput.FullNameSet {
+		t.Fatalf("expected FullNameSet=false on partial update, got %+v", svc.lastProfileInput)
+	}
+	if svc.profileResp.FullName == nil || *svc.profileResp.FullName != "Rifky" || svc.profileResp.CycleStartDay != 25 {
+		t.Fatalf("expected existing full_name 'Rifky' preserved and cycle_start_day=25, got %+v", svc.profileResp)
+	}
+
+	// Explicit null full_name clears full_name as intended
+	reqClear := httptest.NewRequest(http.MethodPut, "/api/v1/profile", strings.NewReader(`{"full_name":null,"cycle_start_day":15}`))
+	reqClear.Header.Set("Authorization", "Bearer "+tok)
+	reqClear.Header.Set("Content-Type", "application/json")
+	recClear := httptest.NewRecorder()
+	router.ServeHTTP(recClear, reqClear)
+	if recClear.Code != http.StatusOK {
+		t.Fatalf("expected 200 for explicit null full_name, got %d", recClear.Code)
+	}
+	if svc.profileResp.FullName != nil || svc.profileResp.CycleStartDay != 15 {
+		t.Fatalf("expected full_name cleared to nil and cycle_start_day=15, got %+v", svc.profileResp)
 	}
 }
 
@@ -706,8 +837,11 @@ func TestGzipCompressionAndNoStoreHeaders(t *testing.T) {
 	}
 }
 
-func TestCategoryExpenseNatureValidation(t *testing.T) {
-	svc := &mockFinanceService{}
+func TestCategoryGuardsAndExpenseNatureValidation(t *testing.T) {
+	svc := &mockFinanceService{
+		categoryInUse:   true,
+		existingCatType: model.CategoryKindExpense,
+	}
 	verifier := middleware.NewVerifier(testJWTSecret, "")
 	router := handler.NewRouter(handler.NewHandler(svc, mockPinger{}), verifier, []string{"http://localhost:5173"}, 5*time.Second)
 	tok := signHS256Token(t, testJWTSecret, testUserID, time.Now().Add(time.Hour))
@@ -767,4 +901,122 @@ func TestCategoryExpenseNatureValidation(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("rejects changing category type when category is in use (422)", func(t *testing.T) {
+		req := httptest.NewRequest(
+			http.MethodPut,
+			"/api/v1/categories/"+testCatID,
+			strings.NewReader(`{"name":"Makan","type":"income"}`),
+		)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 when changing in-use category type, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("allows renaming in-use category when type stays unchanged (200)", func(t *testing.T) {
+		req := httptest.NewRequest(
+			http.MethodPut,
+			"/api/v1/categories/"+testCatID,
+			strings.NewReader(`{"name":"Makan & Minum","type":"expense","expense_nature":"spending_limit"}`),
+		)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 when keeping type unchanged, got %d", rec.Code)
+		}
+	})
+
+	t.Run("rejects deleting in-use category with 409 Conflict", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodDelete, "/api/v1/categories/"+testCatID, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("expected 409 Conflict when deleting in-use category, got %d", rec.Code)
+		}
+	})
+}
+
+func TestCursorPaginationAndAccountArchiveEndpoints(t *testing.T) {
+	nextCur := repository.EncodeTransactionCursor(
+		"2026-12-20",
+		time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC),
+		"77777777-7777-7777-7777-777777777777",
+	)
+	svc := &mockFinanceService{
+		txListResult: &model.TransactionListResult{
+			Items:        []model.TransactionWithRelations{},
+			Total:        84,
+			TotalIncome:  12500000,
+			TotalExpense: 4300000,
+			HasMore:      true,
+			NextCursor:   &nextCur,
+		},
+	}
+	verifier := middleware.NewVerifier(testJWTSecret, "")
+	router := handler.NewRouter(handler.NewHandler(svc, mockPinger{}), verifier, []string{"http://localhost:5173"}, 5*time.Second)
+	tok := signHS256Token(t, testJWTSecret, testUserID, time.Now().Add(time.Hour))
+
+	t.Run("returns cursor metadata and accurate totals", func(t *testing.T) {
+		req := httptest.NewRequest(
+			http.MethodGet,
+			"/api/v1/transactions?limit=30&cursor="+nextCur,
+			nil,
+		)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Meta map[string]interface{} `json:"meta"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if body.Meta["total"] != float64(84) ||
+			body.Meta["has_more"] != true ||
+			body.Meta["next_cursor"] != nextCur ||
+			body.Meta["total_income"] != float64(12500000) ||
+			body.Meta["total_expense"] != float64(4300000) {
+			t.Fatalf("unexpected pagination meta: %+v", body.Meta)
+		}
+	})
+
+	t.Run("rejects malformed cursor with 422", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/transactions?cursor=bad-cursor", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 for bad cursor, got %d", rec.Code)
+		}
+	})
+
+	t.Run("supports PATCH /accounts/{id}/archive and DELETE ?mode=archive", func(t *testing.T) {
+		reqPatch := httptest.NewRequest(http.MethodPatch, "/api/v1/accounts/"+testAccountID+"/archive", nil)
+		reqPatch.Header.Set("Authorization", "Bearer "+tok)
+		recPatch := httptest.NewRecorder()
+		router.ServeHTTP(recPatch, reqPatch)
+		if recPatch.Code != http.StatusOK || !svc.lastArchiveFlag {
+			t.Fatalf("expected 200 with archive=true on PATCH, got code=%d archive=%v", recPatch.Code, svc.lastArchiveFlag)
+		}
+
+		svc.lastArchiveFlag = false
+		reqDelArch := httptest.NewRequest(http.MethodDelete, "/api/v1/accounts/"+testAccountID+"?mode=archive", nil)
+		reqDelArch.Header.Set("Authorization", "Bearer "+tok)
+		recDelArch := httptest.NewRecorder()
+		router.ServeHTTP(recDelArch, reqDelArch)
+		if recDelArch.Code != http.StatusOK || !svc.lastArchiveFlag {
+			t.Fatalf("expected 200 with archive=true on DELETE?mode=archive, got code=%d archive=%v", recDelArch.Code, svc.lastArchiveFlag)
+		}
+	})
 }

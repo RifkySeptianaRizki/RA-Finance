@@ -15,6 +15,7 @@ export function TransactionModal({
   transaction,
   duplicateFrom,
   defaultType = "expense",
+  isLoading = false,
   sessionKey = 0,
 }: {
   open: boolean;
@@ -24,6 +25,7 @@ export function TransactionModal({
   transaction?: TransactionWithRelations | null;
   duplicateFrom?: TransactionWithRelations | null;
   defaultType?: TransactionType;
+  isLoading?: boolean;
   sessionKey?: number;
 }) {
   const formKey = transaction
@@ -56,6 +58,7 @@ export function TransactionModal({
         initial={transaction}
         duplicateFrom={duplicateFrom}
         defaultType={defaultType}
+        isLoading={isLoading}
         onSuccess={() => onOpenChange(false)}
       />
     </ResponsiveModal>

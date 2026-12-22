@@ -35,10 +35,26 @@ export function updateAccount(
   });
 }
 
+export function archiveAccount(
+  id: string,
+): Promise<{ deleted: boolean; archived: boolean; id: string }> {
+  return apiRequest<{ deleted: boolean; archived: boolean; id: string }>(
+    `/accounts/${id}/archive`,
+    {
+      method: "PATCH",
+    },
+  );
+}
+
 export function deleteAccount(
   id: string,
-): Promise<{ deleted: boolean; id: string }> {
-  return apiRequest<{ deleted: boolean; id: string }>(`/accounts/${id}`, {
-    method: "DELETE",
-  });
+  mode?: "archive" | "delete",
+): Promise<{ deleted: boolean; archived?: boolean; id: string }> {
+  const qs = mode === "archive" ? "?mode=archive" : "";
+  return apiRequest<{ deleted: boolean; archived?: boolean; id: string }>(
+    `/accounts/${id}${qs}`,
+    {
+      method: "DELETE",
+    },
+  );
 }

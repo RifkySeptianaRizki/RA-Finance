@@ -17,6 +17,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 type contextKey string
@@ -60,8 +61,9 @@ func ContextWithAuthUser(ctx context.Context, user AuthUser) context.Context {
 
 // Verifier validates Supabase JWT access tokens via HS256 secret and/or JWKS (ES256/RS256).
 type Verifier struct {
-	jwtSecret []byte
-	jwks      *jwksCache
+	jwtSecret      []byte
+	jwks           *jwksCache
+	expectedIssuer string
 }
 
 // NewVerifier builds a JWT verifier supporting HS256 (jwtSecret) and asymmetric JWKS (jwksURL).
@@ -82,6 +84,21 @@ func NewVerifierWithHTTPClient(jwtSecret, jwksURL string, client *http.Client) *
 		jwtSecret: []byte(jwtSecret),
 		jwks:      cache,
 	}
+}
+
+// WithSupabaseURL configures strict JWT `iss` claim validation when SUPABASE_URL is set.
+func (v *Verifier) WithSupabaseURL(supabaseURL string) *Verifier {
+	clean := strings.TrimRight(strings.TrimSpace(supabaseURL), "/")
+	if clean != "" {
+		v.expectedIssuer = clean + "/auth/v1"
+	}
+	return v
+}
+
+// WithExpectedIssuer configures an explicit expected JWT `iss` claim.
+func (v *Verifier) WithExpectedIssuer(issuer string) *Verifier {
+	v.expectedIssuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
+	return v
 }
 
 // VerifyToken parses and validates a JWT string, returning the verified AuthUser.
@@ -129,6 +146,17 @@ func (v *Verifier) VerifyToken(ctx context.Context, tokenString string) (AuthUse
 		return AuthUser{}, errors.New("token is not valid")
 	}
 
+	if !hasAuthenticatedAudience(claims.Audience) {
+		return AuthUser{}, errors.New("invalid token audience")
+	}
+
+	if v.expectedIssuer != "" {
+		gotIss := strings.TrimRight(strings.TrimSpace(claims.Issuer), "/")
+		if gotIss != v.expectedIssuer {
+			return AuthUser{}, errors.New("invalid token issuer")
+		}
+	}
+
 	sub := strings.TrimSpace(claims.Subject)
 	if sub == "" {
 		return AuthUser{}, errors.New("missing subject claim")
@@ -149,6 +177,15 @@ func (v *Verifier) VerifyToken(ctx context.Context, tokenString string) (AuthUse
 		Email:    strings.TrimSpace(claims.Email),
 		FullName: fullName,
 	}, nil
+}
+
+func hasAuthenticatedAudience(aud jwt.ClaimStrings) bool {
+	for _, a := range aud {
+		if strings.TrimSpace(a) == "authenticated" {
+			return true
+		}
+	}
+	return false
 }
 
 // RequireAuth enforces a valid Supabase Bearer JWT and injects the verified user into context.
@@ -208,6 +245,7 @@ type jwksCache struct {
 	ttl         time.Duration
 	client      *http.Client
 	mu          sync.RWMutex
+	sf          singleflight.Group
 	keys        map[string]interface{}
 	defaultKey  interface{}
 	fetchedAt   time.Time
@@ -259,48 +297,64 @@ func (c *jwksCache) getKey(ctx context.Context, kid string) (interface{}, error)
 	return nil, errors.New("no usable keys in jwks")
 }
 
+// refresh deduplicates concurrent JWKS fetches using singleflight.Group to prevent thundering herds.
 func (c *jwksCache) refresh(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
+	_, err, _ := c.sf.Do("jwks_refresh", func() (interface{}, error) {
+		// Re-check inside singleflight in case an earlier flight just populated the cache.
+		c.mu.RLock()
+		fresh := !c.fetchedAt.IsZero() && time.Since(c.lastRefresh) < 2*time.Second && (len(c.keys) > 0 || c.defaultKey != nil)
+		c.mu.RUnlock()
+		if fresh {
+			return nil, nil
+		}
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("jwks endpoint returned status %d", resp.StatusCode)
-	}
+		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 
-	var doc jwkDoc
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return err
-	}
-
-	parsed := make(map[string]interface{}, len(doc.Keys))
-	var first interface{}
-	for _, k := range doc.Keys {
-		pub, err := parseJWKPublicKey(k)
+		req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, c.url, nil)
 		if err != nil {
-			continue
+			return nil, err
 		}
-		if first == nil {
-			first = pub
+		resp, err := c.client.Do(req)
+		if err != nil {
+			return nil, err
 		}
-		if k.Kid != "" {
-			parsed[k.Kid] = pub
-		}
-	}
+		defer resp.Body.Close()
 
-	c.mu.Lock()
-	c.keys = parsed
-	c.defaultKey = first
-	c.fetchedAt = time.Now()
-	c.lastRefresh = time.Now()
-	c.mu.Unlock()
-	return nil
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("jwks endpoint returned status %d", resp.StatusCode)
+		}
+
+		var doc jwkDoc
+		if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+			return nil, err
+		}
+
+		parsed := make(map[string]interface{}, len(doc.Keys))
+		var first interface{}
+		for _, k := range doc.Keys {
+			pub, err := parseJWKPublicKey(k)
+			if err != nil {
+				continue
+			}
+			if first == nil {
+				first = pub
+			}
+			if k.Kid != "" {
+				parsed[k.Kid] = pub
+			}
+		}
+
+		now := time.Now()
+		c.mu.Lock()
+		c.keys = parsed
+		c.defaultKey = first
+		c.fetchedAt = now
+		c.lastRefresh = now
+		c.mu.Unlock()
+		return nil, nil
+	})
+	return err
 }
 
 func parseJWKPublicKey(k jwkKey) (interface{}, error) {

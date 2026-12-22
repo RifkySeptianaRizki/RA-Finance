@@ -72,9 +72,57 @@ func (r *CategoryRepository) Create(ctx context.Context, userID string, input mo
 	return c, nil
 }
 
+func isCategoryInUse(ctx context.Context, tx pgx.Tx, userID, categoryID string) (bool, error) {
+	var inUse bool
+	err := tx.QueryRow(
+		ctx,
+		`SELECT (
+			EXISTS(SELECT 1 FROM public.transactions WHERE user_id = $1::uuid AND category_id = $2::uuid)
+			OR
+			EXISTS(SELECT 1 FROM public.budgets WHERE user_id = $1::uuid AND category_id = $2::uuid)
+		)`,
+		userID,
+		categoryID,
+	).Scan(&inUse)
+	if err != nil {
+		return false, fmt.Errorf("check category usage: %w", err)
+	}
+	return inUse, nil
+}
+
 func (r *CategoryRepository) Update(ctx context.Context, userID, id string, input model.CategoryInput) (model.Category, error) {
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return model.Category{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var existingType string
+	err = tx.QueryRow(
+		ctx,
+		`SELECT type FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid FOR UPDATE`,
+		id,
+		userID,
+	).Scan(&existingType)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Category{}, ErrNotFound
+		}
+		return model.Category{}, fmt.Errorf("lock category for update: %w", err)
+	}
+
+	if existingType != string(input.Type) {
+		inUse, err := isCategoryInUse(ctx, tx, userID, id)
+		if err != nil {
+			return model.Category{}, err
+		}
+		if inUse {
+			return model.Category{}, NewValidationError("Tipe kategori tidak dapat diubah karena sudah digunakan dalam transaksi atau anggaran.")
+		}
+	}
 
 	const query = `
 		UPDATE public.categories
@@ -87,7 +135,7 @@ func (r *CategoryRepository) Update(ctx context.Context, userID, id string, inpu
 	`
 
 	var c model.Category
-	err := r.pool.QueryRow(ctx, query, id, userID, input.Name, string(input.Type), input.ExpenseNature, input.IconName).Scan(
+	err = tx.QueryRow(ctx, query, id, userID, input.Name, string(input.Type), input.ExpenseNature, input.IconName).Scan(
 		&c.ID, &c.UserID, &c.Name, &c.Type, &c.ExpenseNature, &c.IconName, &c.CreatedAt,
 	)
 	if err != nil {
@@ -96,6 +144,10 @@ func (r *CategoryRepository) Update(ctx context.Context, userID, id string, inpu
 		}
 		return model.Category{}, fmt.Errorf("update category: %w", err)
 	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.Category{}, fmt.Errorf("commit category update: %w", err)
+	}
 	return c, nil
 }
 
@@ -103,7 +155,34 @@ func (r *CategoryRepository) Delete(ctx context.Context, userID, id string) erro
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
 
-	tag, err := r.pool.Exec(ctx, `DELETE FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid`, id, userID)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var exists int
+	if err := tx.QueryRow(
+		ctx,
+		`SELECT 1 FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid FOR UPDATE`,
+		id,
+		userID,
+	).Scan(&exists); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("lock category for delete: %w", err)
+	}
+
+	inUse, err := isCategoryInUse(ctx, tx, userID, id)
+	if err != nil {
+		return err
+	}
+	if inUse {
+		return ErrCategoryInUse
+	}
+
+	tag, err := tx.Exec(ctx, `DELETE FROM public.categories WHERE id = $1::uuid AND user_id = $2::uuid`, id, userID)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
@@ -113,6 +192,10 @@ func (r *CategoryRepository) Delete(ctx context.Context, userID, id string) erro
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit category delete: %w", err)
 	}
 	return nil
 }

@@ -62,6 +62,8 @@ Open your Supabase project's **SQL Editor** and run the migrations in order:
 4. [`supabase/migrations/0005_profile_cycle_start_day.sql`](supabase/migrations/0005_profile_cycle_start_day.sql) — adds `cycle_start_day` on `public.profiles` for customizable payday/monthly cycle resets.
 5. [`supabase/migrations/0004_performance_indexes.sql`](supabase/migrations/0004_performance_indexes.sql) — adds composite performance indexes across `transactions`, `accounts`, `budgets`, and `categories`, followed by `ANALYZE`. Run the contents of this file in **Supabase SQL Editor** (or via `psql`) to optimize query latency.
 6. [`supabase/migrations/0006_prevent_negative_balance.sql`](supabase/migrations/0006_prevent_negative_balance.sql) — updates `handle_transaction_balance()` trigger to guarantee wallet balances cannot go negative from expenses, transfers, or income deletions.
+7. [`supabase/migrations/0007_add_category_expense_nature.sql`](supabase/migrations/0007_add_category_expense_nature.sql) — adds `expense_nature` (`spending_limit` vs `fixed_bill`) on `public.categories` and updates `handle_new_user()` starter seeding.
+8. [`supabase/migrations/0008_integrity_and_performance.sql`](supabase/migrations/0008_integrity_and_performance.sql) — fixes the `UPDATE` balance-guard trigger (`IS DISTINCT FROM` + credit account policy), adds `is_archived` & active wallet index on `public.accounts`, adds keyset pagination & `pg_trgm` search indexes on `public.transactions`, and runs `ANALYZE`.
 
 *(Note: `00_init_schema.sql` is an archived no-op superseded by `0001_init.sql`.)*
 

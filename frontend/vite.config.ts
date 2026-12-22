@@ -16,8 +16,8 @@ export default defineConfig({
         "pwa-maskable-512x512.png",
       ],
       manifest: {
-        name: "M-Finance — Manajemen Keuangan Pribadi",
-        short_name: "M-Finance",
+        name: "RA Finance — Manajemen Keuangan Pribadi",
+        short_name: "RA Finance",
         description:
           "Aplikasi pencatatan keuangan, rekening, transaksi, dan anggaran pribadi",
         lang: "id",

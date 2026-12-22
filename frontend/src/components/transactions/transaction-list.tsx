@@ -2,7 +2,8 @@ import { ArrowLeftRight, Copy } from "lucide-react";
 import type { TransactionWithRelations } from "@/types/database";
 import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
-import { formatIDR, formatDayLabel } from "@/lib/format";
+import { formatDayLabel } from "@/lib/format";
+import { AnimatedCurrency } from "@/components/ui/animated-currency";
 import { useTransactionModal } from "@/components/transactions/transaction-modal-context";
 
 const STYLES = {
@@ -89,8 +90,7 @@ function TransactionRow({
               style.amount,
             )}
           >
-            {sign}
-            {formatIDR(tx.amount)}
+            <AnimatedCurrency value={tx.amount} prefix={sign} />
           </p>
         </div>
       </button>
@@ -178,8 +178,10 @@ export function TransactionList({
                     : "text-muted-foreground",
               )}
             >
-              {group.net > 0 ? "+" : group.net < 0 ? "-" : ""}
-              {formatIDR(Math.abs(group.net))}
+              <AnimatedCurrency
+                value={Math.abs(group.net)}
+                prefix={group.net > 0 ? "+" : group.net < 0 ? "-" : ""}
+              />
             </span>
           </div>
           <div className="space-y-0.5">

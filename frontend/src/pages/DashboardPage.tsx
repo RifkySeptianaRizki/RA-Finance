@@ -6,12 +6,11 @@ import {
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DashboardSkeleton } from "@/components/ui/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { BalanceCard } from "@/components/dashboard/balance-card";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { CashflowChart } from "@/components/dashboard/cashflow-chart";
-import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import {
   CashflowStatsWidget,
   CycleOverviewWidget,
@@ -39,20 +38,7 @@ export function DashboardPage() {
   }, [data?.series]);
 
   if (isLoading) {
-    return (
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
-        <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2">
-          <Skeleton className="h-56 w-full rounded-3xl" />
-          <Skeleton className="h-28 w-full rounded-3xl" />
-          <Skeleton className="h-64 w-full rounded-3xl" />
-          <Skeleton className="h-72 w-full rounded-3xl" />
-        </div>
-        <div className="hidden min-w-0 space-y-5 lg:block">
-          <Skeleton className="h-44 w-full rounded-3xl" />
-          <Skeleton className="h-52 w-full rounded-3xl" />
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (isError || !data) {
@@ -124,8 +110,6 @@ export function DashboardPage() {
             </div>
             <CashflowChart series={data.series} />
           </Card>
-
-          <RecentTransactions transactions={data.recent_transactions} />
 
           <div className="lg:hidden">
             <CashflowStatsWidget

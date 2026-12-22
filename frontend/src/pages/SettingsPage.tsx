@@ -15,7 +15,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  CategoriesTabSkeleton,
+  ProfileFormSkeleton,
+} from "@/components/ui/page-skeletons";
 import {
   Select,
   SelectContent,
@@ -147,7 +150,7 @@ export function SettingsPage() {
             </div>
 
             {profileLoading ? (
-              <Skeleton className="h-11 w-full rounded-2xl" />
+              <ProfileFormSkeleton />
             ) : (
               <form
                 onSubmit={(e) => void saveProfile(e)}
@@ -259,13 +262,7 @@ export function SettingsPage() {
 
         <TabsContent value="categories" className="mt-5">
           {categoriesLoading ? (
-            <div className="space-y-3">
-              <Skeleton className="h-10 w-40" />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Skeleton className="h-20 rounded-2xl" />
-                <Skeleton className="h-20 rounded-2xl" />
-              </div>
-            </div>
+            <CategoriesTabSkeleton />
           ) : isError ? (
             <Card className="p-6 text-center space-y-3">
               <p className="font-semibold text-destructive">

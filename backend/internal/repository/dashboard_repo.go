@@ -56,8 +56,9 @@ func (r *DashboardRepository) GetSummary(
 
 	g, gCtx := errgroup.WithContext(ctx)
 
+	// 1. Fast wallet list without UNION ALL tx_count subquery
 	g.Go(func() error {
-		accs, err := r.accounts.List(gCtx, userID)
+		accs, err := r.accounts.List(gCtx, userID, false)
 		if err != nil {
 			return err
 		}
@@ -65,80 +66,92 @@ func (r *DashboardRepository) GetSummary(
 		return nil
 	})
 
+	// 2. Combined totals + 14-day series in a single CTE round-trip leveraging transactions_user_type_date_idx
 	g.Go(func() error {
-		const totalsQuery = `
+		const totalsAndSeriesQuery = `
+			WITH totals AS (
+				SELECT
+					COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0)::double precision AS all_income,
+					COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0)::double precision AS all_expense,
+					COALESCE(SUM(CASE WHEN type = 'income' AND date >= $2::date AND date < $3::date THEN amount ELSE 0 END), 0)::double precision AS month_income,
+					COALESCE(SUM(CASE WHEN type = 'expense' AND date >= $2::date AND date < $3::date THEN amount ELSE 0 END), 0)::double precision AS month_expense
+				FROM public.transactions
+				WHERE user_id = $1::uuid
+				  AND type IN ('income', 'expense')
+			),
+			series AS (
+				SELECT
+					date::text AS d,
+					COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0)::double precision AS income,
+					COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0)::double precision AS expense
+				FROM public.transactions
+				WHERE user_id = $1::uuid
+				  AND type IN ('income', 'expense')
+				  AND date >= $4::date
+				  AND date <= $5::date
+				GROUP BY date
+			)
 			SELECT
-				COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0)::double precision AS all_income,
-				COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0)::double precision AS all_expense,
-				COALESCE(SUM(CASE WHEN type = 'income' AND date >= $2::date AND date < $3::date THEN amount ELSE 0 END), 0)::double precision AS month_income,
-				COALESCE(SUM(CASE WHEN type = 'expense' AND date >= $2::date AND date < $3::date THEN amount ELSE 0 END), 0)::double precision AS month_expense
-			FROM public.transactions
-			WHERE user_id = $1::uuid
+				t.all_income,
+				t.all_expense,
+				t.month_income,
+				t.month_expense,
+				s.d,
+				s.income,
+				s.expense
+			FROM totals t
+			LEFT JOIN series s ON TRUE
+			ORDER BY s.d ASC
 		`
 		qCtx, cancel := withQueryTimeout(gCtx)
 		defer cancel()
 
-		var aInc, aExp, mInc, mExp float64
-		if err := r.pool.QueryRow(qCtx, totalsQuery, userID, monthStart, nextMonthStart).Scan(
-			&aInc,
-			&aExp,
-			&mInc,
-			&mExp,
-		); err != nil {
-			return fmt.Errorf("query dashboard totals: %w", err)
-		}
-		allIncome = aInc
-		allExpense = aExp
-		monthIncome = mInc
-		monthExpense = mExp
-		return nil
-	})
-
-	g.Go(func() error {
-		const seriesQuery = `
-			SELECT
-				date::text,
-				COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0)::double precision AS income,
-				COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0)::double precision AS expense
-			FROM public.transactions
-			WHERE user_id = $1::uuid
-			  AND date >= $2::date
-			  AND date <= $3::date
-			GROUP BY date
-			ORDER BY date ASC
-		`
-		qCtx, cancel := withQueryTimeout(gCtx)
-		defer cancel()
-
-		rows, err := r.pool.Query(qCtx, seriesQuery, userID, seriesStartISO, todayISO)
+		rows, err := r.pool.Query(
+			qCtx,
+			totalsAndSeriesQuery,
+			userID,
+			monthStart,
+			nextMonthStart,
+			seriesStartISO,
+			todayISO,
+		)
 		if err != nil {
-			return fmt.Errorf("query cashflow series: %w", err)
+			return fmt.Errorf("query dashboard totals & series: %w", err)
 		}
 		defer rows.Close()
 
 		points := make(map[string]model.DashboardSeriesPoint, days)
+		var aInc, aExp, mInc, mExp float64
 		for rows.Next() {
-			var d string
-			var inc, exp float64
-			if err := rows.Scan(&d, &inc, &exp); err != nil {
-				return fmt.Errorf("scan cashflow series: %w", err)
+			var d *string
+			var inc, exp *float64
+			if err := rows.Scan(&aInc, &aExp, &mInc, &mExp, &d, &inc, &exp); err != nil {
+				return fmt.Errorf("scan dashboard totals & series: %w", err)
 			}
-			points[d] = model.DashboardSeriesPoint{
-				Date:    d,
-				Income:  inc,
-				Expense: exp,
-				Net:     inc - exp,
+			if d != nil && inc != nil && exp != nil {
+				points[*d] = model.DashboardSeriesPoint{
+					Date:    *d,
+					Income:  *inc,
+					Expense: *exp,
+					Net:     *inc - *exp,
+				}
 			}
 		}
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterate cashflow series: %w", err)
+			return fmt.Errorf("iterate dashboard totals & series: %w", err)
 		}
+
+		allIncome = aInc
+		allExpense = aExp
+		monthIncome = mInc
+		monthExpense = mExp
 		byDate = points
 		return nil
 	})
 
+	// 3. Top-5 recent transactions without COUNT(*) OVER() window scan
 	g.Go(func() error {
-		items, _, err := r.txs.List(gCtx, userID, model.TransactionFilter{Limit: 5}, "", "")
+		items, err := r.txs.ListRecent(gCtx, userID, 5)
 		if err != nil {
 			return err
 		}
@@ -146,6 +159,7 @@ func (r *DashboardRepository) GetSummary(
 		return nil
 	})
 
+	// 4. Active cycle budgets with spend
 	g.Go(func() error {
 		items, err := r.budgets.ListWithSpend(gCtx, userID, monthStart, nextMonthStart)
 		if err != nil {

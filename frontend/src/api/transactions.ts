@@ -24,7 +24,9 @@ export interface TransactionFilters {
   category_id?: string;
   type?: TransactionType | "";
   q?: string;
+  cursor?: string;
   limit?: number;
+  offset?: number;
   page?: number;
 }
 
@@ -40,7 +42,9 @@ export async function fetchTransactions(
   if (filters.category_id) params.set("category_id", filters.category_id);
   if (filters.type) params.set("type", filters.type);
   if (filters.q) params.set("q", filters.q);
+  if (filters.cursor) params.set("cursor", filters.cursor);
   if (filters.limit) params.set("limit", String(filters.limit));
+  if (filters.offset !== undefined) params.set("offset", String(filters.offset));
   if (filters.page) params.set("page", String(filters.page));
 
   const qs = params.toString();

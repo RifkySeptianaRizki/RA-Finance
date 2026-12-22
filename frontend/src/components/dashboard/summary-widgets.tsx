@@ -4,9 +4,9 @@ import { Progress } from "@/components/ui/progress";
 import { Card } from "@/components/ui/card";
 import {
   computeCycleProgress,
-  formatIDR,
   formatPeriodRange,
 } from "@/lib/format";
+import { AnimatedCurrency } from "@/components/ui/animated-currency";
 import { cn } from "@/lib/utils";
 
 export function SummaryWidgets({
@@ -139,8 +139,10 @@ export function CycleOverviewWidget({
               net >= 0 ? "text-primary" : "text-rose-400",
             )}
           >
-            {net > 0 ? "+" : net < 0 ? "-" : ""}
-            {formatIDR(Math.abs(net))}
+            <AnimatedCurrency
+              value={Math.abs(net)}
+              prefix={net > 0 ? "+" : net < 0 ? "-" : ""}
+            />
           </p>
         </div>
 
@@ -205,7 +207,7 @@ export function CashflowStatsWidget({
             Rata-rata keluar / hari
           </span>
           <span className="text-[13px] font-bold tabular-nums text-foreground">
-            {formatIDR(dailyExpenseAvg)}
+            <AnimatedCurrency value={dailyExpenseAvg} />
           </span>
         </div>
 
@@ -216,7 +218,7 @@ export function CashflowStatsWidget({
               Total Masuk
             </p>
             <p className="mt-0.5 truncate text-[13px] font-bold tabular-nums text-white">
-              {formatIDR(allIncome)}
+              <AnimatedCurrency value={allIncome} />
             </p>
           </div>
 
@@ -226,7 +228,7 @@ export function CashflowStatsWidget({
               Total Keluar
             </p>
             <p className="mt-0.5 truncate text-[13px] font-bold tabular-nums text-white">
-              {formatIDR(allExpense)}
+              <AnimatedCurrency value={allExpense} />
             </p>
           </div>
         </div>
@@ -239,8 +241,10 @@ export function CashflowStatsWidget({
               allNet >= 0 ? "text-primary" : "text-rose-400",
             )}
           >
-            {allNet > 0 ? "+" : allNet < 0 ? "-" : ""}
-            {formatIDR(Math.abs(allNet))}
+            <AnimatedCurrency
+              value={Math.abs(allNet)}
+              prefix={allNet > 0 ? "+" : allNet < 0 ? "-" : ""}
+            />
           </span>
         </div>
       </div>

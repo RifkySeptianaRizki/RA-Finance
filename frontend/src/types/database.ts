@@ -19,6 +19,7 @@ export interface Account {
   account_number: string | null;
   icon_name: string | null;
   color: string | null;
+  is_archived?: boolean;
   created_at: string;
   tx_count: number;
 }
@@ -115,6 +116,10 @@ export interface TransactionsMeta {
   total: number;
   limit: number;
   offset: number;
+  has_more?: boolean;
+  next_cursor?: string | null;
+  total_income?: number;
+  total_expense?: number;
   cycle_start_day?: number;
   period_start?: string;
   period_end?: string;

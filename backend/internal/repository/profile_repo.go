@@ -127,32 +127,56 @@ func (r *ProfileRepository) Update(ctx context.Context, user middleware.AuthUser
 	ctx, cancel := withQueryTimeout(ctx)
 	defer cancel()
 
+	fullNameSet := input.FullNameSet || input.FullName != nil
+	avatarURLSet := input.AvatarURLSet || input.AvatarURL != nil
+
+	var initialFullName *string
+	if fullNameSet {
+		initialFullName = input.FullName
+	} else if user.FullName != "" {
+		fn := user.FullName
+		initialFullName = &fn
+	}
+
 	const upsertQuery = `
 		INSERT INTO public.profiles (id, email, full_name, avatar_url, cycle_start_day, updated_at)
 		VALUES ($1::uuid, $2, $3, $4, COALESCE($5, 1), now())
 		ON CONFLICT (id) DO UPDATE
 		SET email = CASE WHEN EXCLUDED.email <> '' THEN EXCLUDED.email ELSE public.profiles.email END,
-		    full_name = EXCLUDED.full_name,
-		    avatar_url = COALESCE(EXCLUDED.avatar_url, public.profiles.avatar_url),
+		    full_name = CASE WHEN $6::boolean THEN $8 ELSE public.profiles.full_name END,
+		    avatar_url = CASE WHEN $7::boolean THEN $4 ELSE public.profiles.avatar_url END,
 		    cycle_start_day = COALESCE($5, public.profiles.cycle_start_day),
 		    updated_at = now()
 		RETURNING id::text, COALESCE(email, ''), full_name, avatar_url, COALESCE(cycle_start_day, 1)::int, updated_at
 	`
 
 	var p model.Profile
-	err := r.pool.QueryRow(ctx, upsertQuery, user.UserID, user.Email, input.FullName, input.AvatarURL, input.CycleStartDay).Scan(
+	err := r.pool.QueryRow(
+		ctx,
+		upsertQuery,
+		user.UserID,
+		user.Email,
+		initialFullName,
+		input.AvatarURL,
+		input.CycleStartDay,
+		fullNameSet,
+		avatarURLSet,
+		input.FullName,
+	).Scan(
 		&p.ID, &p.Email, &p.FullName, &p.AvatarURL, &p.CycleStartDay, &p.UpdatedAt,
 	)
 	if err == nil {
-		// Best-effort sync to auth.users metadata if permissions allow.
-		_, _ = r.pool.Exec(
-			ctx,
-			`UPDATE auth.users
-			 SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('full_name', COALESCE($2::text, ''))
-			 WHERE id = $1::uuid`,
-			user.UserID,
-			input.FullName,
-		)
+		if fullNameSet {
+			// Best-effort sync to auth.users metadata only when full_name was explicitly updated.
+			_, _ = r.pool.Exec(
+				ctx,
+				`UPDATE auth.users
+				 SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('full_name', COALESCE($2::text, ''))
+				 WHERE id = $1::uuid`,
+				user.UserID,
+				input.FullName,
+			)
+		}
 		return p, nil
 	}
 
@@ -163,12 +187,15 @@ func (r *ProfileRepository) Update(ctx context.Context, user middleware.AuthUser
 	// Fallback if 0004_profiles.sql has not been applied yet: update auth.users directly.
 	const authUpdate = `
 		UPDATE auth.users
-		SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('full_name', COALESCE($2::text, '')),
+		SET raw_user_meta_data = CASE
+			WHEN $3::boolean THEN COALESCE(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('full_name', COALESCE($2::text, ''))
+			ELSE COALESCE(raw_user_meta_data, '{}'::jsonb)
+		END,
 		    updated_at = now()
 		WHERE id = $1::uuid
 		RETURNING id::text, COALESCE(email, ''), NULLIF(TRIM(COALESCE(raw_user_meta_data->>'full_name', '')), ''), NULLIF(TRIM(COALESCE(raw_user_meta_data->>'avatar_url', '')), ''), updated_at
 	`
-	if authErr := r.pool.QueryRow(ctx, authUpdate, user.UserID, input.FullName).Scan(
+	if authErr := r.pool.QueryRow(ctx, authUpdate, user.UserID, input.FullName, fullNameSet).Scan(
 		&p.ID, &p.Email, &p.FullName, &p.AvatarURL, &p.UpdatedAt,
 	); authErr != nil {
 		return model.Profile{}, fmt.Errorf("update profile metadata: %w", authErr)

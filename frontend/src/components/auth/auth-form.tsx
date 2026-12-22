@@ -1,10 +1,15 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 
 type Mode = "login" | "signup";
+
+const ENABLE_GOOGLE_OAUTH =
+  import.meta.env.VITE_ENABLE_OAUTH_GOOGLE !== "false";
+const ENABLE_APPLE_OAUTH =
+  import.meta.env.VITE_ENABLE_OAUTH_APPLE === "true";
 
 function translateAuthError(msg: string): string {
   const m = msg.toLowerCase();
@@ -15,7 +20,10 @@ function translateAuthError(msg: string): string {
     return "Email belum diverifikasi. Cek kotak masuk kamu.";
   if (m.includes("rate limit") || m.includes("too many"))
     return "Terlalu banyak percobaan. Coba lagi beberapa saat lagi.";
-  if (m.includes("password")) return "Kata sandi tidak valid (minimal 6 karakter).";
+  if (m.includes("provider is not enabled"))
+    return "Metode masuk ini belum diaktifkan pada proyek Supabase.";
+  if (m.includes("password"))
+    return "Kata sandi tidak valid (minimal 6 karakter).";
   return msg;
 }
 
@@ -23,16 +31,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const isSignup = mode === "signup";
   const navigate = useNavigate();
 
+  const [resetMode, setResetMode] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [confirm, setConfirm] = React.useState("");
-  const [remember, setRemember] = React.useState(true);
   const [agreedToTerms, setAgreedToTerms] = React.useState(true);
   const [showPw, setShowPw] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [info, setInfo] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [oauthPending, setOauthPending] = React.useState<"google" | "apple" | null>(null);
 
   async function runLogin() {
     setError(null);
@@ -82,12 +90,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
       toast.warning("Sandi Terlalu Pendek", { description: msg });
       return;
     }
-    if (password !== confirm) {
-      const msg = "Konfirmasi sandi tidak cocok.";
-      setError(msg);
-      toast.warning("Sandi Tidak Cocok", { description: msg });
-      return;
-    }
     if (!agreedToTerms) {
       const msg = "Setujui Ketentuan Layanan & Privasi dulu.";
       setError(msg);
@@ -122,11 +124,74 @@ export function AuthForm({ mode }: { mode: Mode }) {
         return;
       }
       toast.success("Akun Dibuat", {
-        description: "Selamat datang di M-Finance.",
+        description: "Selamat datang di RA Finance.",
       });
       navigate("/", { replace: true });
     } finally {
       setPending(false);
+    }
+  }
+
+  async function runPasswordReset(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      const msg = "Masukkan alamat email akun kamu terlebih dahulu.";
+      setError(msg);
+      toast.warning("Email Wajib Diisi", { description: msg });
+      return;
+    }
+
+    setPending(true);
+    try {
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        trimmedEmail,
+        {
+          redirectTo: `${window.location.origin}/auth/confirm`,
+        },
+      );
+      if (resetErr) {
+        const msg = translateAuthError(resetErr.message);
+        setError(msg);
+        toast.error("Gagal Mengirim Email Reset", { description: msg });
+        return;
+      }
+      const msg =
+        "Tautan atur ulang kata sandi telah dikirim. Periksa kotak masuk atau folder spam email kamu.";
+      setInfo(msg);
+      toast.success("Email Terkirim", {
+        description: "Cek kotak masuk email kamu untuk mengatur ulang sandi.",
+      });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function runOAuth(provider: "google" | "apple") {
+    setError(null);
+    setInfo(null);
+    setOauthPending(provider);
+    try {
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}/auth/confirm`,
+        },
+      });
+      if (oauthErr) {
+        const msg = translateAuthError(oauthErr.message);
+        setError(msg);
+        toast.error("Gagal Masuk dengan OAuth", { description: msg });
+        setOauthPending(null);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? translateAuthError(err.message) : "Terjadi kesalahan.";
+      setError(msg);
+      toast.error("Gagal Masuk dengan OAuth", { description: msg });
+      setOauthPending(null);
     }
   }
 
@@ -139,18 +204,96 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
   }
 
+  if (!isSignup && resetMode) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-white/[0.07] bg-[#1A1A1A] p-3.5 text-left">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#C2F13C]">
+            <Mail className="h-4 w-4 shrink-0" />
+            Atur Ulang Kata Sandi
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-white/55">
+            Masukkan email yang terdaftar. Kami akan mengirimkan tautan untuk
+            membuat kata sandi baru.
+          </p>
+        </div>
+
+        <form onSubmit={(e) => void runPasswordReset(e)} className="space-y-4">
+          <div className="space-y-1.5 text-left">
+            <label
+              htmlFor="reset-email"
+              className="text-xs font-medium text-white/85"
+            >
+              Email
+            </label>
+            <input
+              id="reset-email"
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="Masukkan email"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-400 text-left">
+              {error}
+            </p>
+          )}
+          {info && (
+            <p className="rounded-xl border border-[#C2F13C]/30 bg-[#C2F13C]/10 px-3.5 py-2.5 text-xs font-medium text-[#C2F13C] text-left">
+              {info}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#C2F13C] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
+          >
+            {pending ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#121212]" />
+            ) : (
+              "Kirim tautan reset"
+            )}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setInfo(null);
+            setResetMode(false);
+          }}
+          className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-white/55 transition-colors hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Kembali ke halaman masuk
+        </button>
+      </div>
+    );
+  }
+
+  const showAnyOAuth = ENABLE_GOOGLE_OAUTH || ENABLE_APPLE_OAUTH;
+
   return (
     <>
       <form onSubmit={onSubmit} className="space-y-4">
         {isSignup && (
           <div className="space-y-1.5 text-left">
-            <label className="text-xs font-semibold text-white/80">
-              Nama Lengkap*
+            <label className="text-xs font-medium text-white/85">
+              Nama Lengkap
             </label>
             <input
               type="text"
-              placeholder="Alex Smith"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+              placeholder="Masukkan nama lengkap"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
@@ -158,17 +301,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
 
         <div className="space-y-1.5 text-left">
-          <label className="text-xs font-semibold text-white/80">
-            Alamat Email*
-          </label>
+          <label className="text-xs font-medium text-white/85">Email</label>
           <input
             id="email"
             name="email"
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="kamu@email.com"
-            className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+            placeholder="Masukkan email"
+            className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -176,17 +317,32 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </div>
 
         <div className="space-y-1.5 text-left">
-          <label className="text-xs font-semibold text-white/80">
-            Kata Sandi*
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-white/85">
+              Kata Sandi
+            </label>
+            {!isSignup && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setInfo(null);
+                  setResetMode(true);
+                }}
+                className="text-xs font-medium text-white/45 transition-colors hover:text-white/85"
+              >
+                Lupa Kata Sandi?
+              </button>
+            )}
+          </div>
           <div className="relative">
             <input
               id="password"
               name="password"
               type={showPw ? "text" : "password"}
               autoComplete={isSignup ? "new-password" : "current-password"}
-              placeholder="••••••••"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] pl-4 pr-11 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
+              placeholder="Masukkan kata sandi"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] pl-3.5 pr-11 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -194,7 +350,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <button
               type="button"
               onClick={() => setShowPw((s) => !s)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/35 hover:text-white/80 transition-colors"
               aria-label={showPw ? "Sembunyikan sandi" : "Tampilkan sandi"}
             >
               {showPw ? (
@@ -207,40 +363,21 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </div>
 
         {isSignup && (
-          <div className="space-y-1.5 text-left">
-            <label className="text-xs font-semibold text-white/80">
-              Konfirmasi Kata Sandi*
-            </label>
-            <input
-              id="confirm"
-              name="confirm"
-              type={showPw ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="••••••••"
-              className="w-full rounded-2xl border border-primary/40 bg-[#121512] px-4 py-3 text-base md:text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all shadow-[0_0_12px_rgba(194,241,60,0.1)]"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              required
-            />
-          </div>
-        )}
-
-        {isSignup && (
-          <div className="flex items-center pt-0.5 pb-1 text-xs">
-            <label className="flex items-start gap-2 text-white/70 cursor-pointer select-none text-left">
+          <div className="flex items-center pt-0.5 text-xs">
+            <label className="flex items-start gap-2.5 text-white/60 cursor-pointer select-none text-left">
               <input
                 type="checkbox"
                 checked={agreedToTerms}
                 onChange={(e) => setAgreedToTerms(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-black/40 text-primary focus:ring-0 cursor-pointer accent-primary mt-0.5 flex-shrink-0"
+                className="h-4 w-4 rounded border-white/20 bg-[#1A1A1A] text-[#C2F13C] focus:ring-0 cursor-pointer accent-[#C2F13C] mt-0.5 flex-shrink-0"
               />
-              <span className="leading-snug text-white/70">
+              <span className="leading-snug text-white/55">
                 Saya menyetujui{" "}
-                <span className="font-semibold text-white hover:text-primary transition-colors">
+                <span className="font-medium text-white/85">
                   Ketentuan Layanan
                 </span>{" "}
                 &{" "}
-                <span className="font-semibold text-white hover:text-primary transition-colors">
+                <span className="font-medium text-white/85">
                   Kebijakan Privasi
                 </span>
               </span>
@@ -248,44 +385,24 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </div>
         )}
 
-        {!isSignup && (
-          <div className="flex items-center justify-between pt-0.5 pb-1 text-xs">
-            <label className="flex items-center gap-2 text-white/70 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-black/40 text-primary focus:ring-0 cursor-pointer accent-primary"
-              />
-              <span>Ingat saya</span>
-            </label>
-            <Link
-              to="#"
-              className="font-medium text-white/80 hover:text-primary transition-colors"
-            >
-              Lupa Kata Sandi?
-            </Link>
-          </div>
-        )}
-
         {error && (
-          <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-400 text-left">
+          <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-400 text-left">
             {error}
           </p>
         )}
         {info && (
-          <p className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs font-medium text-primary text-left">
+          <p className="rounded-xl border border-[#C2F13C]/30 bg-[#C2F13C]/10 px-3.5 py-2.5 text-xs font-medium text-[#C2F13C] text-left">
             {info}
           </p>
         )}
 
         <button
           type="submit"
-          disabled={pending}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 text-sm font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(194,241,60,0.35)] transition-all hover:scale-[1.01] hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
+          disabled={pending || oauthPending !== null}
+          className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#C2F13C] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
         >
           {pending ? (
-            <Loader2 className="h-5 w-5 animate-spin text-slate-950" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#121212]" />
           ) : isSignup ? (
             "Daftar"
           ) : (
@@ -294,58 +411,85 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </button>
       </form>
 
-      <div className="my-5 flex items-center justify-center gap-3">
-        <div className="h-px flex-1 bg-white/10" />
-        <span className="text-[11px] font-medium text-white/50">
-          Atau masuk dengan
-        </span>
-        <div className="h-px flex-1 bg-white/10" />
-      </div>
+      {showAnyOAuth && (
+        <>
+          <div className="my-5 flex items-center justify-center gap-3">
+            <div className="h-px flex-1 bg-white/[0.08]" />
+            <span className="text-[11px] font-medium text-white/40">atau</span>
+            <div className="h-px flex-1 bg-white/[0.08]" />
+          </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          className="flex items-center justify-center gap-2 rounded-full border border-white/10 bg-[#121512] py-2.5 text-xs font-bold text-white transition-all hover:bg-white/10 active:scale-95"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 24 24">
-            <path
-              fill="#EA4335"
-              d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.2 9 5 12 5z"
-            />
-            <path
-              fill="#4285F4"
-              d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.4 0 15.3c0 2.9.7 5.6 1.9 8l3.7-2.9z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.2-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
-            />
-          </svg>
-          Google
-        </button>
+          <div
+            className={
+              ENABLE_GOOGLE_OAUTH && ENABLE_APPLE_OAUTH
+                ? "grid grid-cols-2 gap-3"
+                : "grid grid-cols-1 gap-3"
+            }
+          >
+            {ENABLE_GOOGLE_OAUTH && (
+              <button
+                type="button"
+                disabled={pending || oauthPending !== null}
+                onClick={() => void runOAuth("google")}
+                className="flex h-11 items-center justify-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#1A1A1A] text-xs font-semibold text-white/90 transition-colors hover:bg-white/[0.06] active:scale-[0.99] disabled:opacity-50"
+              >
+                {oauthPending === "google" ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#C2F13C]" />
+                ) : (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24">
+                    <path
+                      fill="#EA4335"
+                      d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.2 9 5 12 5z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.4 0 15.3c0 2.9.7 5.6 1.9 8l3.7-2.9z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.2-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
+                    />
+                  </svg>
+                )}
+                Lanjutkan dengan Google
+              </button>
+            )}
 
-        <button
-          type="button"
-          className="flex items-center justify-center gap-2 rounded-full border border-white/10 bg-[#121512] py-2.5 text-xs font-bold text-white transition-all hover:bg-white/10 active:scale-95"
-        >
-          <svg className="h-4 w-4 fill-current text-white" viewBox="0 0 24 24">
-            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.32c.67-.82 1.13-1.96.99-3.12-1 .04-2.2.67-2.9 1.49-.62.72-1.16 1.88-1.01 3.02 1.11.09 2.24-.56 2.92-1.39z" />
-          </svg>
-          Apple
-        </button>
-      </div>
+            {ENABLE_APPLE_OAUTH && (
+              <button
+                type="button"
+                disabled={pending || oauthPending !== null}
+                onClick={() => void runOAuth("apple")}
+                className="flex h-11 items-center justify-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#1A1A1A] text-xs font-semibold text-white/90 transition-colors hover:bg-white/[0.06] active:scale-[0.99] disabled:opacity-50"
+              >
+                {oauthPending === "apple" ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#C2F13C]" />
+                ) : (
+                  <svg
+                    className="h-4 w-4 fill-current text-white"
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.32c.67-.82 1.13-1.96.99-3.12-1 .04-2.2.67-2.9 1.49-.62.72-1.16 1.88-1.01 3.02 1.11.09 2.24-.56 2.92-1.39z" />
+                  </svg>
+                )}
+                Apple
+              </button>
+            )}
+          </div>
+        </>
+      )}
 
-      <p className="mt-6 text-center text-xs text-white/60">
+      <p className="mt-7 text-center text-xs text-white/45">
         {isSignup ? (
           <>
             Sudah punya akun?{" "}
             <Link
               to="/login"
-              className="font-bold text-white hover:text-primary transition-colors underline"
+              className="font-semibold text-white transition-colors hover:text-[#C2F13C]"
             >
               Masuk
             </Link>
@@ -355,9 +499,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
             Belum punya akun?{" "}
             <Link
               to="/signup"
-              className="font-bold text-white hover:text-primary transition-colors underline"
+              className="font-semibold text-white transition-colors hover:text-[#C2F13C]"
             >
-              Buat akun
+              Daftar
             </Link>
           </>
         )}
