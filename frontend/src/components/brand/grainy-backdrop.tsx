@@ -12,7 +12,7 @@ export function GrainyBackdrop() {
       <div className="pointer-events-none absolute left-1/2 -top-32 -translate-x-1/2 h-[380px] w-[520px] rounded-full bg-[#C2F13C]/[0.03] blur-[140px]" />
       <svg
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 h-full w-full opacity-[0.14] mix-blend-screen"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14] mix-blend-screen"
       >
         <filter id={filterId}>
           <feTurbulence

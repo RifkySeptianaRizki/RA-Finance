@@ -21,52 +21,167 @@
     <title>RA Finance — Kelola Keuangan Pribadi</title>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/ra-logo.webp"
+      as="image"
+      type="image/webp"
+      fetchpriority="high"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap"
       rel="stylesheet"
     />
+    <style>
+      @font-face {
+        font-family: "DIMIS";
+        src: url("/DIMIS___.TTF") format("truetype");
+        font-weight: normal;
+        font-style: normal;
+        font-display: swap;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #090909;
+        color: #fafafa;
+        color-scheme: dark;
+      }
+      @keyframes boot-fade-in {
+        from {
+          opacity: 0;
+          transform: scale(0.84);
+          filter: blur(6px);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+          filter: blur(0px);
+        }
+      }
+      #boot-brand {
+        opacity: 0;
+        will-change: transform, opacity, filter;
+        animation: boot-fade-in 720ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        @keyframes boot-fade-in {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        #boot-brand {
+          will-change: opacity;
+          animation: boot-fade-in 200ms ease-out 80ms both;
+        }
+      }
+    </style>
   </head>
   <body class="font-sans antialiased no-scrollbar">
     <div id="root">
       <div
+        role="status"
+        aria-live="polite"
+        aria-label="Memuat RA Finance"
         style="
+          position: relative;
+          isolation: isolate;
+          overflow: hidden;
           min-height: 100dvh;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          background: #0a0c0a;
+          background: #090909;
           color: #fafafa;
           font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
         "
       >
         <div
+          aria-hidden="true"
           style="
-            width: 88px;
-            height: 88px;
-            border-radius: 28px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+            pointer-events: none;
+            position: absolute;
+            left: 50%;
+            top: -128px;
+            transform: translateX(-50%);
+            width: 520px;
+            height: 380px;
+            border-radius: 9999px;
+            background: rgba(194, 241, 60, 0.03);
+            filter: blur(140px);
+          "
+        ></div>
+        <svg
+          aria-hidden="true"
+          style="
+            pointer-events: none;
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.14;
+            mix-blend-mode: screen;
+          "
+        >
+          <filter id="boot-grain">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.9"
+              numOctaves="4"
+              stitchTiles="stitch"
+            />
+            <feColorMatrix type="saturate" values="0" />
+            <feComponentTransfer>
+              <feFuncR type="linear" slope="2.2" intercept="-0.65" />
+              <feFuncG type="linear" slope="2.2" intercept="-0.65" />
+              <feFuncB type="linear" slope="2.2" intercept="-0.65" />
+            </feComponentTransfer>
+          </filter>
+          <rect width="100%" height="100%" filter="url(#boot-grain)" />
+        </svg>
+        <div
+          id="boot-brand"
+          style="
+            position: relative;
+            z-index: 10;
             display: flex;
+            flex-direction: column;
             align-items: center;
-            justify-content: center;
-            padding: 12px;
-            box-shadow: 0 20px 50px -12px rgba(0,0,0,0.8);
+            gap: 16px;
           "
         >
           <img
-            src="/ra-logo.png"
+            src="/ra-logo.webp"
             alt="RA Finance"
-            style="width: 100%; height: 100%; object-fit: contain; border-radius: 16px;"
+            width="80"
+            height="80"
+            fetchpriority="high"
+            style="
+              width: 80px;
+              height: 80px;
+              object-fit: contain;
+              border-radius: 16px;
+              filter: drop-shadow(0 0 40px rgba(194, 241, 60, 0.6));
+            "
           />
-        </div>
-        <div style="margin-top: 18px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">
-          RA<span style="color: #c2f13c;">·</span>Finance
-        </div>
-        <div style="margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.55);">
-          Menyiapkan ruang keuanganmu...
+          <div
+            style="
+              font-size: 24px;
+              line-height: 32px;
+              letter-spacing: 0.025em;
+              color: #c2f13c;
+              font-family: 'DIMIS', 'Plus Jakarta Sans', system-ui, sans-serif;
+            "
+          >
+            Finance
+          </div>
         </div>
       </div>
     </div>

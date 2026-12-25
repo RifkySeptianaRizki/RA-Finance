@@ -4,7 +4,7 @@ import { GrainyBackdrop } from "@/components/brand/grainy-backdrop";
 
 export function AuthLayout() {
   return (
-    <div className="relative min-h-dvh bg-[#090909] flex flex-col md:items-center md:justify-center overflow-x-hidden pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] px-6 md:py-10">
+    <div className="relative isolate min-h-dvh bg-[#090909] flex flex-col md:items-center md:justify-center overflow-x-hidden pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] px-6 md:py-10">
       <GrainyBackdrop />
 
       <SplashScreen />

@@ -6,7 +6,7 @@ export function ProtectedRoute() {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return <AppLoadingScreen message="Memverifikasi sesi akun..." />;
+    return <AppLoadingScreen label="Memverifikasi sesi akun" />;
   }
 
   if (!user) {

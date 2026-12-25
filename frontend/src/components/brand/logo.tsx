@@ -9,8 +9,11 @@ export function LogoMark({ className }: { className?: string }) {
       )}
     >
       <img
-        src="/ra-logo.png"
+        src="/ra-logo.webp"
         alt="RA Finance"
+        width={512}
+        height={512}
+        decoding="async"
         className="h-full w-full object-contain"
         draggable={false}
       />

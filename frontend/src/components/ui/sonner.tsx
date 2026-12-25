@@ -20,7 +20,7 @@ export function Toaster(props: ToasterProps) {
       offset={{ top: 82, right: 32 }}
       mobileOffset={{ top: 76, right: 16 }}
       duration={TOAST_DURATION_MS}
-      swipeDirections={["top", "right"]}
+      swipeDirections={["right"]}
       className="z-[100]"
       icons={{
         close: <X className="h-3.5 w-3.5" strokeWidth={2.4} />,
