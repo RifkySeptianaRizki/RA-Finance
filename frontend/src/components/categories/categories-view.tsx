@@ -35,7 +35,7 @@ export function CategoriesView({ categories }: { categories: Category[] }) {
         </div>
         <button
           onClick={openAdd}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(194,241,60,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all hover:scale-105 active:scale-95"
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(209,254,23,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all hover:scale-105 active:scale-95"
         >
           <Plus className="h-4 w-4" strokeWidth={2.8} />
           Tambah
@@ -57,7 +57,7 @@ export function CategoriesView({ categories }: { categories: Category[] }) {
           </div>
           <button
             onClick={openAdd}
-            className="mt-2 flex items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(194,241,60,0.35)] transition-all hover:scale-105"
+            className="mt-2 flex items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(209,254,23,0.35)] transition-all hover:scale-105"
           >
             <Plus className="h-4 w-4" strokeWidth={2.8} />
             Buat kategori

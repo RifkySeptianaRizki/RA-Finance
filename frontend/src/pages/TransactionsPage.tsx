@@ -23,6 +23,7 @@ import {
   todayISO,
 } from "@/lib/format";
 import { AnimatedCurrency } from "@/components/ui/animated-currency";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { Icon } from "@/components/icon";
 import {
@@ -506,7 +507,7 @@ function FilterPill({
       className={cn(
         "flex items-center justify-center text-center whitespace-nowrap rounded-full px-1.5 sm:px-3.5 py-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-normal sm:tracking-wider transition-all duration-200",
         active
-          ? "bg-primary text-slate-950 font-bold shadow-[0_4px_12px_rgba(194,241,60,0.35)]"
+          ? "bg-primary text-slate-950 font-bold shadow-[0_4px_12px_rgba(209,254,23,0.35)]"
           : "text-white/70 hover:text-white hover:bg-white/10",
       )}
     >
@@ -526,42 +527,46 @@ function SummaryStat({
 }) {
   const isIncome = tone === "income";
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden flex items-center gap-2 sm:gap-3 rounded-3xl p-3 sm:p-4 backdrop-blur-xl transition-all shadow-[0_8px_24px_-4px_rgba(0,0,0,0.5)]",
-        isIncome
-          ? "border border-primary/30 bg-gradient-to-br from-primary/20 via-emerald-950/40 to-[#0c140d]"
-          : "border border-rose-500/25 bg-gradient-to-br from-rose-950/40 via-rose-950/30 to-[#140c0d]",
-      )}
+    <LiquidGlassSurface
+      radius={24}
+      glassColor={
+        isIncome ? "rgba(209, 254, 23, 0.10)" : "rgba(244, 63, 94, 0.11)"
+      }
+      borderColor={
+        isIncome ? "rgba(209, 254, 23, 0.38)" : "rgba(251, 113, 133, 0.38)"
+      }
     >
-      <span
-        className={cn(
-          "flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-2xl border backdrop-blur-md shadow-sm",
-          isIncome
-            ? "border-primary/30 bg-primary/20 text-primary"
-            : "border-rose-500/30 bg-rose-500/20 text-rose-400",
-        )}
-      >
-        {isIncome ? (
-          <ArrowDownLeft className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
-        ) : (
-          <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
-        )}
-      </span>
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <p
+      <div className="flex items-center gap-2 sm:gap-3 p-3 sm:p-4">
+        <span
+          aria-hidden="true"
           className={cn(
-            "text-[10px] sm:text-[11px] font-medium leading-none mb-1",
-            isIncome ? "text-primary/90" : "text-rose-400/80",
+            "flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-2xl border shadow-sm",
+            isIncome
+              ? "border-primary/30 bg-primary/20 text-primary"
+              : "border-rose-500/30 bg-rose-500/20 text-rose-400",
           )}
         >
-          {label}
-        </p>
-        <p className="text-[13px] sm:text-base font-bold text-white tabular-nums tracking-tight whitespace-nowrap overflow-x-auto scrollbar-none">
-          <AnimatedCurrency value={value} />
-        </p>
+          {isIncome ? (
+            <ArrowDownLeft className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
+          ) : (
+            <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
+          )}
+        </span>
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <p
+            className={cn(
+              "text-[10px] sm:text-[11px] font-medium leading-none mb-1",
+              isIncome ? "text-primary/90" : "text-rose-400/80",
+            )}
+          >
+            {label}
+          </p>
+          <p className="text-[13px] sm:text-base font-bold text-white tabular-nums tracking-tight whitespace-nowrap overflow-x-auto scrollbar-none">
+            <AnimatedCurrency value={value} />
+          </p>
+        </div>
       </div>
-    </div>
+    </LiquidGlassSurface>
   );
 }
 

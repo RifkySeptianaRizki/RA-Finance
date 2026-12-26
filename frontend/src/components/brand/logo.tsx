@@ -38,7 +38,7 @@ export function Logo({
       {showText && (
         <span
           className={cn(
-            "font-brand text-base tracking-wide text-[#C2F13C]",
+            "font-brand text-base tracking-wide text-[#D1FE17]",
             textClassName,
           )}
         >

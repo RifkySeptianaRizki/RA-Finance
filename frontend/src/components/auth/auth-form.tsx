@@ -200,7 +200,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     return (
       <div className="space-y-4">
         <div className="rounded-xl border border-white/[0.07] bg-[#1A1A1A] p-3.5 text-left">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#C2F13C]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#D1FE17]">
             <Mail className="h-4 w-4 shrink-0" />
             Atur Ulang Kata Sandi
           </div>
@@ -225,7 +225,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               inputMode="email"
               autoComplete="email"
               placeholder="Masukkan email"
-              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#D1FE17]/60 focus:outline-none focus:ring-1 focus:ring-[#D1FE17]/30 transition-colors"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -238,7 +238,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </p>
           )}
           {info && (
-            <p className="rounded-xl border border-[#C2F13C]/30 bg-[#C2F13C]/10 px-3.5 py-2.5 text-xs font-medium text-[#C2F13C] text-left">
+            <p className="rounded-xl border border-[#D1FE17]/30 bg-[#D1FE17]/10 px-3.5 py-2.5 text-xs font-medium text-[#D1FE17] text-left">
               {info}
             </p>
           )}
@@ -246,7 +246,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <button
             type="submit"
             disabled={pending}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#C2F13C] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#D1FE17] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
           >
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#121212]" />
@@ -285,7 +285,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <input
               type="text"
               placeholder="Masukkan nama lengkap"
-              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#D1FE17]/60 focus:outline-none focus:ring-1 focus:ring-[#D1FE17]/30 transition-colors"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
@@ -301,7 +301,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             inputMode="email"
             autoComplete="email"
             placeholder="Masukkan email"
-            className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
+            className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] px-3.5 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#D1FE17]/60 focus:outline-none focus:ring-1 focus:ring-[#D1FE17]/30 transition-colors"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -334,7 +334,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               type={showPw ? "text" : "password"}
               autoComplete={isSignup ? "new-password" : "current-password"}
               placeholder="Masukkan kata sandi"
-              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] pl-3.5 pr-11 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#C2F13C]/60 focus:outline-none focus:ring-1 focus:ring-[#C2F13C]/30 transition-colors"
+              className="h-11 w-full rounded-xl border border-white/[0.07] bg-[#1A1A1A] pl-3.5 pr-11 text-base md:text-sm text-[#FAFAFA] placeholder:text-white/30 focus:border-[#D1FE17]/60 focus:outline-none focus:ring-1 focus:ring-[#D1FE17]/30 transition-colors"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -361,7 +361,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 type="checkbox"
                 checked={agreedToTerms}
                 onChange={(e) => setAgreedToTerms(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-[#1A1A1A] text-[#C2F13C] focus:ring-0 cursor-pointer accent-[#C2F13C] mt-0.5 flex-shrink-0"
+                className="h-4 w-4 rounded border-white/20 bg-[#1A1A1A] text-[#D1FE17] focus:ring-0 cursor-pointer accent-[#D1FE17] mt-0.5 flex-shrink-0"
               />
               <span className="leading-snug text-white/55">
                 Saya menyetujui{" "}
@@ -388,7 +388,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         {info && (
           <p
             role="status"
-            className="rounded-xl border border-[#C2F13C]/30 bg-[#C2F13C]/10 px-3.5 py-2.5 text-xs font-medium text-[#C2F13C] text-left"
+            className="rounded-xl border border-[#D1FE17]/30 bg-[#D1FE17]/10 px-3.5 py-2.5 text-xs font-medium text-[#D1FE17] text-left"
           >
             {info}
           </p>
@@ -397,7 +397,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <button
           type="submit"
           disabled={pending}
-          className="mt-2 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C2F13C] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-2 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#D1FE17] text-sm font-semibold text-[#121212] transition-all hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? (
             <Loader2 className="h-4 w-4 animate-spin text-[#121212]" />
@@ -494,7 +494,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             Sudah punya akun?{" "}
             <Link
               to="/login"
-              className="font-semibold text-white transition-colors hover:text-[#C2F13C]"
+              className="font-semibold text-white transition-colors hover:text-[#D1FE17]"
             >
               Masuk
             </Link>
@@ -504,7 +504,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             Belum punya akun?{" "}
             <Link
               to="/signup"
-              className="font-semibold text-white transition-colors hover:text-[#C2F13C]"
+              className="font-semibold text-white transition-colors hover:text-[#D1FE17]"
             >
               Daftar
             </Link>

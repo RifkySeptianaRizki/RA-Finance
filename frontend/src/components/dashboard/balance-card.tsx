@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { formatIDR, formatPeriodShort } from "@/lib/format";
 import { AnimatedCurrency } from "@/components/ui/animated-currency";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 import { cn } from "@/lib/utils";
 
 const UNALLOCATED_TOOLTIP =
@@ -112,22 +113,18 @@ export function BalanceCard({
       {/* WALLET ASSEMBLY: Lime Card sticking out of the top of the Dark Glass Sleeve */}
       <div className="relative">
         {/* LAYER 1: Peeking Bright Lime Card */}
-        <div className="relative z-0 mx-3.5 sm:mx-4 overflow-hidden rounded-t-[22px] border border-white/50 bg-gradient-to-br from-[#d9ff4d] via-[#bced23] to-[#86c211] px-4 pt-3.5 pb-16 sm:px-5 sm:pt-4 sm:pb-[72px] text-[#0b1306] shadow-[0_12px_32px_-6px_rgba(194,241,60,0.45),inset_0_1px_1px_rgba(255,255,255,0.85)]">
-          {/* Bright highlight hotspot & soft wave graphics like reference card */}
-          <div className="pointer-events-none absolute -top-6 right-12 h-24 w-32 rounded-full bg-white/40 blur-xl" />
+        <div className="relative z-0 mx-3.5 sm:mx-4 overflow-hidden rounded-t-[22px] border border-white/50 bg-[#D1FE17] px-4 pt-3.5 pb-16 sm:px-5 sm:pt-4 sm:pb-[72px] text-[#0b1306] shadow-[0_12px_32px_-6px_rgba(209,254,23,0.45),inset_0_1px_1px_rgba(255,255,255,0.85)]">
+          {/* Subtle light sheen without darkening the exact #D1FE17 hue */}
+          <div className="pointer-events-none absolute -top-6 right-12 h-24 w-32 rounded-full bg-white/30 blur-xl" />
           <svg
             aria-hidden="true"
             viewBox="0 0 400 130"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-30"
           >
             <path
               d="M 155 0 C 215 62, 290 95, 400 72 L 400 130 L 115 130 Z"
-              fill="rgba(255,255,255,0.28)"
-            />
-            <path
-              d="M 240 0 C 285 48, 338 66, 400 54 L 400 0 Z"
-              fill="rgba(20,50,6,0.12)"
+              fill="rgba(255,255,255,0.25)"
             />
           </svg>
 
@@ -225,7 +222,7 @@ export function BalanceCard({
               <path
                 d={POCKET_OUTER_PATH}
                 fill="none"
-                stroke="rgba(194,241,60,0.28)"
+                stroke="rgba(209,254,23,0.28)"
                 strokeWidth="1.5"
                 vectorEffect="non-scaling-stroke"
               />
@@ -242,7 +239,7 @@ export function BalanceCard({
                 className="absolute inset-0 backdrop-blur-2xl backdrop-saturate-200"
                 style={{
                   background:
-                    "linear-gradient(180deg, rgba(164, 224, 28, 0.72) 0%, rgba(112, 162, 14, 0.62) 28%, rgba(28, 40, 12, 0.88) 58%, rgba(10, 13, 8, 0.96) 100%)",
+                    "linear-gradient(180deg, rgba(209, 254, 23, 0.72) 0%, rgba(112, 162, 14, 0.62) 28%, rgba(28, 40, 12, 0.88) 58%, rgba(10, 13, 8, 0.96) 100%)",
                 }}
               />
               {/* Soft liquid glass top-left specular gloss */}
@@ -341,43 +338,55 @@ export function BalanceCard({
         </div>
       )}
 
-      {/* Masuk & Keluar Glass Pills neatly below the wallet card */}
+      {/* Masuk & Keluar Liquid Glass Pills neatly below the wallet card */}
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-        <div className="flex min-w-0 items-center gap-2 rounded-3xl border border-primary/25 bg-gradient-to-br from-primary/15 via-primary/[0.07] to-white/[0.02] p-2.5 sm:p-3 backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.14)]">
-          <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-2xl border border-primary/25 bg-primary/20 text-primary">
-            <ArrowDownLeft className="h-4 w-4" strokeWidth={2.5} />
+        <LiquidGlassSurface
+          radius={24}
+          glassColor="rgba(209, 254, 23, 0.10)"
+          borderColor="rgba(209, 254, 23, 0.38)"
+        >
+          <div className="flex min-w-0 items-center gap-2 p-2.5 sm:p-3">
+            <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-2xl border border-primary/25 bg-primary/20 text-primary">
+              <ArrowDownLeft className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium text-primary/90 leading-none">
+                Masuk
+              </p>
+              <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
+                <AnimatedCurrency
+                  value={displayIncome}
+                  hidden={hidden}
+                  maskedText="Rp * * * * *"
+                />
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium text-primary/90 leading-none">
-              Masuk
-            </p>
-            <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
-              <AnimatedCurrency
-                value={displayIncome}
-                hidden={hidden}
-                maskedText="Rp * * * * *"
-              />
-            </p>
-          </div>
-        </div>
+        </LiquidGlassSurface>
 
-        <div className="flex min-w-0 items-center gap-2 rounded-3xl border border-rose-400/25 bg-gradient-to-br from-rose-500/15 via-rose-950/30 to-white/[0.02] p-2.5 sm:p-3 backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,220,225,0.12)]">
-          <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-500/20 text-rose-400">
-            <ArrowUpRight className="h-4 w-4" strokeWidth={2.5} />
+        <LiquidGlassSurface
+          radius={24}
+          glassColor="rgba(244, 63, 94, 0.11)"
+          borderColor="rgba(251, 113, 133, 0.38)"
+        >
+          <div className="flex min-w-0 items-center gap-2 p-2.5 sm:p-3">
+            <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-500/20 text-rose-400">
+              <ArrowUpRight className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium text-rose-400/80 leading-none">
+                Keluar
+              </p>
+              <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
+                <AnimatedCurrency
+                  value={displayExpense}
+                  hidden={hidden}
+                  maskedText="Rp * * * * *"
+                />
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium text-rose-400/80 leading-none">
-              Keluar
-            </p>
-            <p className="mt-1 truncate text-[13px] font-bold text-white tabular-nums sm:text-sm md:text-base">
-              <AnimatedCurrency
-                value={displayExpense}
-                hidden={hidden}
-                maskedText="Rp * * * * *"
-              />
-            </p>
-          </div>
-        </div>
+        </LiquidGlassSurface>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ import { useTransactionModal as useTxModal } from "@/components/transactions/tra
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { NAV_ITEMS } from "@/lib/constants";
 import { Icon } from "@/components/icon";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 import { cn } from "@/lib/utils";
 
 function initials(email: string, fullName?: string | null) {
@@ -252,10 +253,16 @@ export function AppShell({
           <div className="h-[env(safe-area-inset-top,0px)] bg-background md:hidden" />
 
           <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 px-3.5 pt-2.5 pb-1 bg-gradient-to-b from-background/65 via-background/20 to-transparent pointer-events-none md:hidden">
-            <header className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-3.5 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.6),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
+            <header className="relative pointer-events-auto flex items-center justify-between gap-2.5 rounded-3xl px-3.5 py-2 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.6)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl"
+              >
+                <LiquidGlassSurface radius={24} />
+              </div>
               <Link
                 to="/"
-                className="flex min-w-0 flex-1 items-center gap-2.5"
+                className="relative z-10 flex min-w-0 flex-1 items-center gap-2.5"
                 aria-label="Beranda RA Finance"
               >
                 <LogoMark className="h-7 w-7 shrink-0" />
@@ -269,7 +276,7 @@ export function AppShell({
                 </div>
               </Link>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="relative z-10 flex shrink-0 items-center gap-2">
                 <NotificationBell variant="mobile" />
 
                 <AccountMenuButton email={email} fullName={fullName} />
@@ -278,8 +285,14 @@ export function AppShell({
           </div>
 
           <div className="hidden md:block sticky top-0 z-40 px-8 pt-3.5 pb-1 bg-gradient-to-b from-background/65 via-background/20 to-transparent pointer-events-none">
-            <header className="pointer-events-auto flex items-center justify-between rounded-3xl border border-white/20 bg-[#101310]/45 bg-gradient-to-b from-white/[0.16] via-white/[0.05] to-white/[0.02] px-4 py-2 backdrop-blur-2xl backdrop-saturate-200 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.35),inset_0_-1px_1px_rgba(255,255,255,0.08)]">
-              <div className="flex items-center gap-3">
+            <header className="relative pointer-events-auto flex items-center justify-between rounded-3xl px-4 py-2 shadow-[0_14px_38px_-8px_rgba(0,0,0,0.55)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl"
+              >
+                <LiquidGlassSurface radius={24} />
+              </div>
+              <div className="relative z-10 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setPanelOpen(!panelOpen)}
@@ -302,7 +315,7 @@ export function AppShell({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="relative z-10 flex items-center gap-1.5">
                 <InstallPWAButton variant="pill" className="mr-0.5" />
                 <NotificationBell variant="desktop" />
                 <div className="ml-1 pl-2.5 border-l border-border/60">

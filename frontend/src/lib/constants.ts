@@ -17,7 +17,7 @@ export const ACCOUNT_TYPE_OPTIONS = (
 ).map((value) => ({ value, ...ACCOUNT_TYPE_META[value] }));
 
 export const ACCOUNT_COLORS = [
-  "#C2F13C",
+  "#D1FE17",
   "#22c55e",
   "#06b6d4",
   "#3b82f6",

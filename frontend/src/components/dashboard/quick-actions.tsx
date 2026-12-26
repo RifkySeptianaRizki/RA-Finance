@@ -1,76 +1,71 @@
-import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Wallet } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Repeat2, TrendingDown, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
 import { useTransactionModal } from "@/components/transactions/transaction-modal-context";
+import { LiquidGlassSurface } from "@/components/ui/liquid-glass-surface";
 
 export function QuickActions() {
   const { open } = useTransactionModal();
-  const navigate = useNavigate();
 
   const actions = [
     {
       label: "Masuk",
-      icon: ArrowDownLeft,
+      icon: TrendingUp,
       onClick: () => open({ type: "income" }),
-      badgeClass:
-        "border-primary/25 bg-primary/[0.14] text-primary group-hover:border-primary/45 group-hover:bg-primary/20",
+      glassColor: "rgba(209, 254, 23, 0.14)",
+      borderColor: "rgba(209, 254, 23, 0.55)",
+      iconClass: "text-primary",
     },
     {
       label: "Keluar",
-      icon: ArrowUpRight,
+      icon: TrendingDown,
       onClick: () => open({ type: "expense" }),
-      badgeClass:
-        "border-rose-400/20 bg-rose-500/[0.12] text-rose-400 group-hover:border-rose-400/40 group-hover:bg-rose-500/[0.18]",
+      glassColor: "rgba(244, 63, 94, 0.14)",
+      borderColor: "rgba(251, 113, 133, 0.55)",
+      iconClass: "text-rose-400",
     },
     {
       label: "Transfer",
-      icon: ArrowUpDown,
+      icon: Repeat2,
       onClick: () => open({ type: "transfer" }),
-      badgeClass:
-        "border-white/[0.14] bg-white/[0.06] text-white/90 group-hover:border-white/25 group-hover:bg-white/[0.11]",
-    },
-    {
-      label: "Dompet",
-      icon: Wallet,
-      onClick: () => navigate("/accounts"),
-      badgeClass:
-        "border-white/[0.14] bg-white/[0.06] text-white/90 group-hover:border-primary/35 group-hover:text-primary group-hover:bg-white/[0.10]",
+      glassColor: "rgba(14, 165, 233, 0.16)",
+      borderColor: "rgba(125, 211, 252, 0.55)",
+      iconClass: "text-sky-300",
     },
   ];
 
   return (
-    <div
-      className="relative overflow-hidden rounded-3xl border border-white/[0.12] px-2 py-2.5 sm:px-3 sm:py-3 backdrop-blur-xl shadow-[0_12px_30px_-10px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.16)]"
-      style={{
-        background:
-          "linear-gradient(180deg, rgba(164, 224, 28, 0.09) 0%, rgba(18, 22, 15, 0.88) 45%, rgba(11, 13, 10, 0.94) 100%)",
-      }}
-    >
-      <div className="grid grid-cols-4 gap-1 sm:gap-2">
+    <Card className="rounded-[42px] px-5 py-3.5 sm:px-7 sm:py-4">
+      <div className="mx-auto grid w-full max-w-[380px] sm:max-w-[440px] grid-cols-3 gap-4">
         {actions.map((action) => (
           <button
             key={action.label}
             type="button"
             onClick={action.onClick}
-            className="group flex flex-col items-center justify-center gap-2 rounded-2xl px-1 py-1.5 text-center transition-colors duration-200 hover:bg-white/[0.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="group flex flex-col items-center justify-center gap-2 rounded-2xl py-1 text-center transition-transform duration-150 active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
           >
-            <div
-              className={cn(
-                "flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-2xl border backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.16)] transition-all duration-200 group-hover:scale-105",
-                action.badgeClass,
-              )}
+            <span
+              aria-hidden="true"
+              className="relative flex h-14 w-14 sm:h-[60px] sm:w-[60px] items-center justify-center overflow-hidden rounded-full transition-transform duration-150 group-hover:scale-105"
             >
+              <span className="pointer-events-none absolute inset-0">
+                <LiquidGlassSurface
+                  radius={999}
+                  glassColor={action.glassColor}
+                  borderColor={action.borderColor}
+                />
+              </span>
               <action.icon
-                className="h-[18px] w-[18px] sm:h-5 sm:w-5"
+                className={cn("relative z-10 h-6 w-6", action.iconClass)}
                 strokeWidth={2.15}
               />
-            </div>
-            <span className="text-[11px] sm:text-xs font-medium tracking-wide text-white/80 transition-colors group-hover:text-white leading-none">
+            </span>
+            <span className="text-xs sm:text-[13px] font-semibold text-white/90 group-hover:text-white leading-none">
               {action.label}
             </span>
           </button>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }

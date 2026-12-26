@@ -25,7 +25,7 @@ export function Toaster(props: ToasterProps) {
       icons={{
         close: <X className="h-3.5 w-3.5" strokeWidth={2.4} />,
         success: (
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-primary/30 bg-primary/20 text-primary shadow-[0_0_12px_-3px_rgba(194,241,60,0.5)]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-primary/30 bg-primary/20 text-primary shadow-[0_0_12px_-3px_rgba(209,254,23,0.5)]">
             <CheckCircle2 className="h-4 w-4" strokeWidth={2.4} />
           </span>
         ),

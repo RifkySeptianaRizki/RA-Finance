@@ -14,6 +14,7 @@ import {
 } from "@/components/auth/ProtectedRoute";
 import { Toaster } from "@/components/ui/sonner";
 import { AppLoadingScreen } from "@/components/brand/app-loading-screen";
+import { SplashScreen } from "@/components/auth/splash-screen";
 import { AuthLayout } from "@/pages/AuthLayout";
 import { DashboardLayout } from "@/pages/DashboardLayout";
 
@@ -137,6 +138,7 @@ export function App() {
             </Routes>
           </React.Suspense>
         </BrowserRouter>
+        <SplashScreen />
         <Toaster />
       </AuthProvider>
     </QueryClientProvider>

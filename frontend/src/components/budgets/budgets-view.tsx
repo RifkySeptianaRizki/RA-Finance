@@ -66,7 +66,7 @@ export function BudgetsView({
         </div>
         <button
           onClick={openAdd}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(194,241,60,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all hover:scale-105 active:scale-95"
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(209,254,23,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] transition-all hover:scale-105 active:scale-95"
         >
           <Plus className="h-4 w-4" strokeWidth={2.8} />
           Tambah
@@ -89,7 +89,7 @@ export function BudgetsView({
           </div>
           <button
             onClick={openAdd}
-            className="mt-2 flex items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(194,241,60,0.35)] transition-all hover:scale-105"
+            className="mt-2 flex items-center gap-1.5 rounded-full border border-white/30 bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-[0_4px_16px_rgba(209,254,23,0.35)] transition-all hover:scale-105"
           >
             <Plus className="h-4 w-4" strokeWidth={2.8} />
             Buat anggaran
@@ -97,61 +97,78 @@ export function BudgetsView({
         </div>
       ) : (
         <>
-          {/* Distinct Emerald-Lime Hero Card for Overall Budget Summary */}
-          <div className="relative overflow-hidden rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/20 via-emerald-950/40 to-[#0c140d] p-5 sm:p-6 shadow-[0_16px_40px_-6px_rgba(0,0,0,0.6)] backdrop-blur-xl text-white">
-            <div className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-primary/25 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-10 -right-10 h-36 w-36 rounded-full bg-primary/15 blur-3xl" />
+          {/* Organic Liquid Cutout Hero Card for Overall Budget Summary */}
+          <div className="relative">
+            {/* Distinct top organic cutout silhouette (mirrored rhythm from Dompet card) */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 400 62"
+              preserveAspectRatio="none"
+              className="block h-[50px] sm:h-[58px] w-full"
+            >
+              {/* Floating pill at top-left */}
+              <rect x="12" y="6" width="84" height="22" rx="11" fill="#D1FE17" />
 
-            <div className="relative z-10 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-white/70">
-                  Anggaran Keseluruhan
-                </span>
-                <span
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums",
-                    totalPct >= 0.9
-                      ? "border-rose-400/40 bg-rose-500/20 text-rose-200"
-                      : "border-primary/40 bg-primary/20 text-primary",
-                  )}
-                >
-                  {Math.round(totalPct * 100)}% terpakai
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white tabular-nums">
-                  <AnimatedCurrency value={totalSpent} />
-                </span>
-                <span className="text-xs sm:text-sm font-medium text-white/55 tabular-nums">
-                  dari <AnimatedCurrency value={totalLimit} />
-                </span>
-              </div>
-
-              <Progress
-                value={Math.min(100, totalPct * 100)}
-                className="h-2.5 bg-black/35"
-                indicatorClassName={
-                  totalPct >= 0.9 ? "bg-rose-500" : "bg-primary"
-                }
+              {/* Organic stepped wave merging seamlessly into card body */}
+              <path
+                d="M 0 62 L 0 56 Q 0 42 18 42 L 88 42 Q 102 42 102 33 Q 102 24 116 24 L 154 24 Q 168 24 168 14 Q 168 4 184 4 L 216 4 Q 232 4 232 18 L 232 30 Q 232 44 248 44 L 274 44 Q 288 44 288 33 Q 288 22 302 22 L 322 22 Q 336 22 336 12 Q 336 2 350 2 L 378 2 Q 390 2 390 11 Q 390 20 376 20 L 354 20 Q 340 20 340 29 Q 340 38 354 38 L 386 38 Q 400 38 400 50 L 400 62 Z"
+                fill="#D1FE17"
               />
+            </svg>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                <div className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2">
-                  <p className="text-[10.5px] font-medium text-white/55">
-                    Sisa Keseluruhan
-                  </p>
-                  <p className="mt-0.5 truncate text-xs sm:text-sm font-bold text-white tabular-nums">
-                    <AnimatedCurrency value={totalRemaining} />
-                  </p>
+            {/* Solid #D1FE17 card body with crisp dark typography */}
+            <div className="-mt-px rounded-b-[26px] bg-[#D1FE17] px-5 pb-5 pt-0 sm:px-6 sm:pb-6 sm:pt-0 text-[#090909]">
+              <div className="space-y-3.5">
+                <div className="-mt-1.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-black/60">
+                    Anggaran Keseluruhan
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums",
+                      totalPct >= 0.9
+                        ? "bg-rose-600 text-white"
+                        : "bg-[#090909] text-[#D1FE17]",
+                    )}
+                  >
+                    {Math.round(totalPct * 100)}% terpakai
+                  </span>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2">
-                  <p className="text-[10.5px] font-medium text-white/55">
-                    Jatah Harian Total
-                  </p>
-                  <p className="mt-0.5 truncate text-xs sm:text-sm font-bold text-primary tabular-nums">
-                    <AnimatedCurrency value={dailyTotalAllowance} suffix="/hari" />
-                  </p>
+
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#090909] tabular-nums">
+                    <AnimatedCurrency value={totalSpent} />
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold text-black/60 tabular-nums">
+                    dari <AnimatedCurrency value={totalLimit} />
+                  </span>
+                </div>
+
+                <Progress
+                  value={Math.min(100, totalPct * 100)}
+                  className="h-2.5 bg-black/15"
+                  indicatorClassName={
+                    totalPct >= 0.9 ? "bg-rose-600" : "bg-[#090909]"
+                  }
+                />
+
+                <div className="grid grid-cols-2 divide-x divide-black/10 rounded-2xl border border-black/10 bg-black/[0.06]">
+                  <div className="min-w-0 px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-black/60">
+                      Sisa Keseluruhan
+                    </p>
+                    <p className="mt-0.5 truncate text-xs sm:text-sm font-extrabold text-[#090909] tabular-nums">
+                      <AnimatedCurrency value={totalRemaining} />
+                    </p>
+                  </div>
+                  <div className="min-w-0 px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold text-black/60">
+                      Jatah Harian Total
+                    </p>
+                    <p className="mt-0.5 truncate text-xs sm:text-sm font-extrabold text-[#090909] tabular-nums">
+                      <AnimatedCurrency value={dailyTotalAllowance} suffix="/hari" />
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

@@ -1,10 +1,7 @@
-import * as React from "react";
 import {
   useDashboard,
   useUnallocatedBalance,
 } from "@/hooks/useFinanceQueries";
-import { formatIDR } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { DashboardSkeleton } from "@/components/ui/page-skeletons";
 import { Button } from "@/components/ui/button";
@@ -20,22 +17,6 @@ import {
 export function DashboardPage() {
   const { data, isLoading, isError, error, refetch } = useDashboard();
   const unallocated = useUnallocatedBalance(data?.accounts, data?.budgets);
-
-  const seriesSummary = React.useMemo(() => {
-    const pts = data?.series ?? [];
-    let income = 0;
-    let expense = 0;
-    for (const p of pts) {
-      income += p.income;
-      expense += p.expense;
-    }
-    return {
-      income,
-      expense,
-      net: income - expense,
-      hasActivity: income > 0 || expense > 0,
-    };
-  }, [data?.series]);
 
   if (isLoading) {
     return <DashboardSkeleton />;
@@ -85,29 +66,11 @@ export function DashboardPage() {
               cycleStartDay={data.cycle_start_day}
               periodStart={data.period_start}
               periodEnd={data.period_end}
+              series={data.series}
             />
           </div>
 
           <Card className="p-4 sm:p-5">
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-base font-bold tracking-tight">Arus kas</h2>
-                <span className="text-xs text-muted-foreground">
-                  14 hari terakhir
-                </span>
-              </div>
-              {seriesSummary.hasActivity && (
-                <span
-                  className={cn(
-                    "text-xs font-semibold tabular-nums",
-                    seriesSummary.net >= 0 ? "text-primary" : "text-rose-400",
-                  )}
-                >
-                  {seriesSummary.net >= 0 ? "+" : "-"}
-                  {formatIDR(Math.abs(seriesSummary.net))}
-                </span>
-              )}
-            </div>
             <CashflowChart series={data.series} />
           </Card>
 
@@ -131,6 +94,7 @@ export function DashboardPage() {
             cycleStartDay={data.cycle_start_day}
             periodStart={data.period_start}
             periodEnd={data.period_end}
+            series={data.series}
           />
         </aside>
       </div>

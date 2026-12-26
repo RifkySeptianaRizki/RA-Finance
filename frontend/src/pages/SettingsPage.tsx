@@ -119,14 +119,14 @@ export function SettingsPage() {
         <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto h-10 items-center rounded-full border border-white/15 bg-white/[0.06] p-1 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
           <TabsTrigger
             value="profile"
-            className="justify-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white/70 transition-all data-[state=active]:bg-primary data-[state=active]:text-slate-950 data-[state=active]:shadow-[0_4px_12px_rgba(194,241,60,0.3)]"
+            className="justify-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white/70 transition-all data-[state=active]:bg-primary data-[state=active]:text-slate-950 data-[state=active]:shadow-[0_4px_12px_rgba(209,254,23,0.3)]"
           >
             <User className="h-3.5 w-3.5" />
             Profil
           </TabsTrigger>
           <TabsTrigger
             value="categories"
-            className="justify-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white/70 transition-all data-[state=active]:bg-primary data-[state=active]:text-slate-950 data-[state=active]:shadow-[0_4px_12px_rgba(194,241,60,0.3)]"
+            className="justify-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white/70 transition-all data-[state=active]:bg-primary data-[state=active]:text-slate-950 data-[state=active]:shadow-[0_4px_12px_rgba(209,254,23,0.3)]"
           >
             <Tags className="h-3.5 w-3.5" />
             Kategori

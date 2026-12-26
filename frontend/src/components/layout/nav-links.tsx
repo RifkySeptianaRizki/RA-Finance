@@ -48,112 +48,123 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
   const left = NAV_ITEMS.slice(0, 2);
   const right = NAV_ITEMS.slice(2);
 
-  const item = (nav: (typeof NAV_ITEMS)[number]) => {
+  const renderNavItem = (nav: (typeof NAV_ITEMS)[number]) => {
     const active = isActive(pathname, nav.href);
-    const isFirst = nav.href === NAV_ITEMS[0].href;
-    const isLast = nav.href === NAV_ITEMS[NAV_ITEMS.length - 1].href;
-    const isOuter = isFirst || isLast;
     return (
       <Link
         key={nav.href}
         to={nav.href}
+        title={nav.label}
+        aria-label={nav.label}
+        aria-current={active ? "page" : undefined}
         onPointerEnter={() => prefetchRoute(nav.href)}
         onFocus={() => prefetchRoute(nav.href)}
         className={cn(
-          "flex flex-col items-center gap-0.5 py-1.5 text-[11px] transition-all duration-200 whitespace-nowrap",
-          isOuter ? "-translate-y-2.5" : "translate-y-0",
-          isFirst && "-translate-x-1.5",
-          isLast && "translate-x-1.5",
+          "relative flex h-[54px] w-[54px] items-center justify-center rounded-full transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
           active
-            ? "text-primary font-bold"
-            : "text-muted-foreground font-medium hover:text-foreground",
+            ? "border border-white/25 bg-white/[0.14] text-primary shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_4px_14px_rgba(0,0,0,0.35)]"
+            : "text-white/70 hover:bg-white/[0.06] hover:text-white",
         )}
       >
         <Icon
           name={nav.icon}
+          aria-hidden="true"
           className={cn(
-            "h-5 w-5 transition-transform duration-200",
-            active && "scale-110",
+            "h-[22px] w-[22px] transition-transform duration-200",
+            active && "scale-105",
           )}
-          strokeWidth={active ? 2.8 : 1.8}
+          strokeWidth={active ? 2.4 : 1.9}
         />
-        <span className={cn(active ? "font-bold" : "font-medium")}>
-          {nav.label}
-        </span>
       </Link>
     );
   };
 
-  const curvePath =
-    "M 0 32 C 10 18, 25 12, 50 14 C 105 20, 142 40, 160 42 A 35 35 0 0 0 230 42 C 248 40, 285 20, 340 14 C 365 12, 380 18, 390 32 L 390 110 L 0 110 Z";
+  // Smooth 5-lobe organic metaball dock silhouette (centers at x = 39, 117, 195, 273, 351; R = 32)
+  const metaballDockPath = [
+    "M 39 4",
+    "C 56 4, 62 15, 78 15 C 94 15, 100 4, 117 4",
+    "C 134 4, 140 15, 156 15 C 172 15, 178 4, 195 4",
+    "C 212 4, 218 15, 234 15 C 250 15, 256 4, 273 4",
+    "C 290 4, 296 15, 312 15 C 328 15, 334 4, 351 4",
+    "A 32 32 0 0 1 351 68",
+    "C 334 68, 328 57, 312 57 C 296 57, 290 68, 273 68",
+    "C 256 68, 250 57, 234 57 C 218 57, 212 68, 195 68",
+    "C 178 68, 172 57, 156 57 C 140 57, 134 68, 117 68",
+    "C 100 68, 94 57, 78 57 C 62 57, 56 68, 39 68",
+    "A 32 32 0 0 1 39 4 Z",
+  ].join(" ");
 
   return (
     <>
-      {/* Seamless Liquid-Glass Bottom Blur Fade (sleek, light & translucent) */}
+      {/* Subtle bottom vignette fade on mobile only */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(118px+env(safe-area-inset-bottom,0px))] md:hidden bg-gradient-to-t from-[#101310]/35 via-white/[0.04] to-transparent backdrop-blur-xl backdrop-saturate-200"
-        style={{
-          WebkitMaskImage:
-            "linear-gradient(to top, rgba(0,0,0,1) 38%, rgba(0,0,0,0.6) 70%, rgba(0,0,0,0) 100%)",
-          maskImage:
-            "linear-gradient(to top, rgba(0,0,0,1) 38%, rgba(0,0,0,0.6) 70%, rgba(0,0,0,0) 100%)",
-        }}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(104px+env(safe-area-inset-bottom,0px))] md:hidden bg-gradient-to-t from-[#090909]/85 via-[#090909]/35 to-transparent"
       />
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 h-[calc(88px+max(0px,env(safe-area-inset-bottom,0px)-20px))] md:hidden pointer-events-none">
-      <div className="relative h-full w-full">
-        <div className="pointer-events-auto absolute inset-x-0 top-0 h-[88px] w-full">
+      <nav
+        aria-label="Navigasi utama"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] z-40 flex justify-center px-3 md:hidden"
+      >
+        <div className="pointer-events-auto relative h-[72px] w-full max-w-[390px]">
+          {/* Organic Metaball Frosted Glass Dock SVG */}
           <svg
-            viewBox="0 0 390 110"
+            aria-hidden="true"
+            viewBox="0 0 390 72"
             preserveAspectRatio="none"
-            className="block h-full w-full drop-shadow-[0_-10px_28px_rgba(0,0,0,0.35)]"
-            xmlns="http://www.w3.org/2000/svg"
+            className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_14px_30px_rgba(0,0,0,0.7)]"
           >
             <defs>
-              <linearGradient id="navGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0" />
+              <linearGradient id="metaballFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="rgba(36, 40, 36, 0.92)" />
+                <stop offset="100%" stopColor="rgba(16, 19, 16, 0.96)" />
+              </linearGradient>
+              <linearGradient id="metaballRim" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="rgba(255, 255, 255, 0.34)" />
+                <stop offset="50%" stopColor="rgba(255, 255, 255, 0.08)" />
+                <stop offset="100%" stopColor="rgba(255, 255, 255, 0.22)" />
               </linearGradient>
             </defs>
-            <path d={curvePath} fill="#151815" />
-            <path d={curvePath} fill="url(#navGradient)" />
             <path
-              d="M 0 32 C 10 18, 25 12, 50 14 C 105 20, 142 40, 160 42 A 35 35 0 0 0 230 42 C 248 40, 285 20, 340 14 C 365 12, 380 18, 390 32"
-              fill="none"
-              stroke="hsl(var(--primary))"
-              strokeWidth="1.5"
-              strokeOpacity="0.65"
-              vectorEffect="non-scaling-stroke"
+              d={metaballDockPath}
+              fill="url(#metaballFill)"
+              stroke="url(#metaballRim)"
+              strokeWidth="1.25"
             />
           </svg>
-        </div>
 
-        <div className="pointer-events-auto absolute inset-x-0 bottom-0 top-[87px] bg-[#151815]" />
+          {/* 5 Equal Lobe Columns */}
+          <div className="relative z-10 grid h-full w-full grid-cols-5 items-center justify-items-center">
+            {left.map(renderNavItem)}
 
-        <div className="pointer-events-auto absolute inset-0 mx-auto flex max-w-lg items-end justify-between px-3 pb-[calc(10px+max(0px,env(safe-area-inset-bottom,0px)-20px))]">
-          <div className="flex flex-1 justify-around pr-1">
-            {left.map(item)}
+            {/* Center Glossy 3D Lime Orb Add Button */}
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label="Tambah transaksi"
+              className="group relative flex h-[56px] w-[56px] cursor-pointer items-center justify-center rounded-full border border-[#ebff7a]/80 transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]"
+              style={{
+                background:
+                  "radial-gradient(circle at 50% 24%, #e8ff6b 0%, #D1FE17 52%, #9dc706 100%)",
+                boxShadow:
+                  "0 10px 24px -4px rgba(209, 254, 23, 0.45), inset 0 2px 4px rgba(255, 255, 255, 0.7), inset 0 -3px 6px rgba(68, 92, 0, 0.45)",
+              }}
+            >
+              {/* Glossy upper inner sheen */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-2 top-1 h-4 rounded-full bg-gradient-to-b from-white/55 to-transparent"
+              />
+              <Plus
+                aria-hidden="true"
+                className="relative z-10 h-6 w-6 text-[#1a2b04] transition-transform duration-150 group-hover:rotate-90"
+                strokeWidth={2.9}
+              />
+            </button>
+
+            {right.map(renderNavItem)}
           </div>
-          <div className="w-[80px] shrink-0" />
-          <div className="flex flex-1 justify-around pl-1">
-            {right.map(item)}
-          </div>
         </div>
-
-        <div className="pointer-events-auto absolute bottom-[calc(38px+max(0px,env(safe-area-inset-bottom,0px)-20px))] left-1/2 z-50 -translate-x-1/2">
-          <div className="absolute inset-[-3px] rounded-full border border-white/15 pointer-events-none" />
-          <button
-            type="button"
-            onClick={onAdd}
-            aria-label="Tambah transaksi"
-            className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-br from-primary/95 to-primary/80 text-white shadow-[0_8px_20px_-4px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all duration-200 hover:scale-105 active:scale-95"
-          >
-            <div className="absolute inset-0 rounded-full bg-gradient-to-b from-white/15 via-transparent to-transparent pointer-events-none" />
-            <Plus className="relative z-10 h-6 w-6 text-white" strokeWidth={2.8} />
-          </button>
-        </div>
-      </div>
       </nav>
     </>
   );

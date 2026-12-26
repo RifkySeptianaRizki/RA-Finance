@@ -494,7 +494,7 @@ export function TransactionForm({
                   : "Sumber dana"}
             </Label>
             <Select value={accountId} onValueChange={setAccountId}>
-              <SelectTrigger className="px-3 sm:px-3.5">
+              <SelectTrigger className="px-3 sm:px-3.5 max-sm:[&_.select-item-balance]:hidden">
                 <SelectValue placeholder="Pilih dompet" />
               </SelectTrigger>
               <SelectContent>
@@ -509,7 +509,7 @@ export function TransactionForm({
                       <span className="truncate">{a.name}</span>
                       <span
                         className={cn(
-                          "shrink-0 text-[11px] tabular-nums",
+                          "select-item-balance shrink-0 text-[11px] tabular-nums",
                           a.balance <= 0 && a.type !== "credit"
                             ? "text-rose-400"
                             : "text-muted-foreground",
@@ -528,7 +528,7 @@ export function TransactionForm({
             <div className="min-w-0 space-y-1.5">
               <Label className="text-xs text-muted-foreground">Ke dompet</Label>
               <Select value={toAccountId} onValueChange={setToAccountId}>
-                <SelectTrigger className="px-3 sm:px-3.5">
+                <SelectTrigger className="px-3 sm:px-3.5 max-sm:[&_.select-item-balance]:hidden">
                   <SelectValue placeholder="Pilih tujuan" />
                 </SelectTrigger>
                 <SelectContent>
@@ -545,7 +545,7 @@ export function TransactionForm({
                           <span className="truncate">{a.name}</span>
                           <span
                             className={cn(
-                              "shrink-0 text-[11px] tabular-nums",
+                              "select-item-balance shrink-0 text-[11px] tabular-nums",
                               a.balance <= 0 && a.type !== "credit"
                                 ? "text-rose-400"
                                 : "text-muted-foreground",
@@ -621,7 +621,7 @@ export function TransactionForm({
               value={date}
               max={todayISO()}
               onChange={(e) => setDate(e.target.value)}
-              className="min-w-0 px-2.5 sm:px-3.5 [color-scheme:dark] [&::-webkit-date-and-time-value]:text-left"
+              className="flex items-center w-full min-w-0 max-w-full appearance-none px-3 sm:px-3.5 [color-scheme:dark] [&::-webkit-date-and-time-value]:m-0 [&::-webkit-date-and-time-value]:w-full [&::-webkit-date-and-time-value]:text-left"
             />
           </div>
 

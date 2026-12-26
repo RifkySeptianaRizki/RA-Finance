@@ -114,15 +114,18 @@ export function BalanceCardSkeleton() {
 
 export function QuickActionsSkeleton() {
   return (
-    <SkeletonCard className="px-2 py-2.5 sm:px-3 sm:py-3">
-      <div className="grid grid-cols-4 gap-1 sm:gap-2">
-        {Array.from({ length: 4 }).map((_, idx) => (
+    <SkeletonCard className="rounded-[42px] px-5 py-3.5 sm:px-7 sm:py-4">
+      <div
+        aria-hidden="true"
+        className="mx-auto grid w-full max-w-[380px] sm:max-w-[440px] grid-cols-3 gap-4"
+      >
+        {Array.from({ length: 3 }).map((_, idx) => (
           <div
             key={idx}
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl px-1 py-1.5"
+            className="flex flex-col items-center justify-center gap-2 py-1"
           >
-            <Skeleton className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl" />
-            <Skeleton className="h-2.5 w-11 sm:w-12 rounded-md bg-white/[0.05]" />
+            <Skeleton className="h-14 w-14 sm:h-[60px] sm:w-[60px] rounded-full" />
+            <Skeleton className="h-3 w-12 rounded-md bg-white/[0.06]" />
           </div>
         ))}
       </div>

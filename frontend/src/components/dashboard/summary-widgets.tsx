@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Calendar, ChevronRight, TrendingUp } from "lucide-react";
+import type { DashboardSeriesPoint } from "@/types/database";
 import { Progress } from "@/components/ui/progress";
 import { Card } from "@/components/ui/card";
 import {
@@ -7,6 +8,7 @@ import {
   formatPeriodRange,
 } from "@/lib/format";
 import { AnimatedCurrency } from "@/components/ui/animated-currency";
+import { CycleCalendar } from "@/components/dashboard/cycle-calendar";
 import { cn } from "@/lib/utils";
 
 export function SummaryWidgets({
@@ -17,6 +19,7 @@ export function SummaryWidgets({
   cycleStartDay = 1,
   periodStart,
   periodEnd,
+  series = [],
 }: {
   monthIncome?: number;
   monthExpense?: number;
@@ -25,6 +28,7 @@ export function SummaryWidgets({
   cycleStartDay?: number;
   periodStart?: string;
   periodEnd?: string;
+  series?: DashboardSeriesPoint[];
 }) {
   return (
     <div className="space-y-5">
@@ -34,6 +38,7 @@ export function SummaryWidgets({
         cycleStartDay={cycleStartDay}
         periodStart={periodStart}
         periodEnd={periodEnd}
+        series={series}
       />
       <CashflowStatsWidget
         monthExpense={monthExpense}
@@ -51,18 +56,32 @@ function WidgetHeader({
   subtitle,
   to,
   actionLabel = "Kelola",
+  inlineSubtitle = false,
 }: {
   title: string;
   subtitle?: string;
   to?: string;
   actionLabel?: string;
+  inlineSubtitle?: boolean;
 }) {
   return (
-    <div className="mb-3 flex items-start justify-between gap-2">
-      <div className="min-w-0">
+    <div className="mb-3 flex items-baseline justify-between gap-2">
+      <div
+        className={cn(
+          "min-w-0",
+          inlineSubtitle && "flex flex-wrap items-baseline gap-x-2 gap-y-0.5",
+        )}
+      >
         <h3 className="text-base font-bold tracking-tight">{title}</h3>
         {subtitle && (
-          <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
+          <p
+            className={cn(
+              "text-xs text-muted-foreground",
+              !inlineSubtitle && "mt-0.5",
+            )}
+          >
+            {subtitle}
+          </p>
         )}
       </div>
       {to && (
@@ -71,7 +90,7 @@ function WidgetHeader({
           className="flex shrink-0 items-center gap-0.5 text-xs sm:text-sm font-semibold text-primary transition-opacity hover:opacity-80"
         >
           {actionLabel}
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -84,12 +103,14 @@ export function CycleOverviewWidget({
   cycleStartDay = 1,
   periodStart,
   periodEnd,
+  series = [],
 }: {
   monthIncome: number;
   monthExpense: number;
   cycleStartDay?: number;
   periodStart?: string;
   periodEnd?: string;
+  series?: DashboardSeriesPoint[];
 }) {
   const { dayIndex, totalDays, daysRemaining, pct } = computeCycleProgress(
     periodStart,
@@ -104,6 +125,7 @@ export function CycleOverviewWidget({
       <WidgetHeader
         title="Siklus Periode"
         subtitle={formatPeriodRange(periodStart, periodEnd, cycleStartDay)}
+        inlineSubtitle
         actionLabel="Atur"
         to="/settings"
       />
@@ -128,14 +150,21 @@ export function CycleOverviewWidget({
         <Progress value={pct} />
       </div>
 
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-        <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
-          <p className="text-[11px] font-medium text-muted-foreground">
+      <CycleCalendar
+        cycleStartDay={cycleStartDay}
+        periodStart={periodStart}
+        periodEnd={periodEnd}
+        series={series}
+      />
+
+      <div className="mt-3 grid grid-cols-2 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-white/[0.03] text-center">
+        <div className="min-w-0 px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-white/65">
             Arus Bersih
           </p>
           <p
             className={cn(
-              "mt-0.5 truncate text-[13px] font-bold tabular-nums",
+              "mt-0.5 truncate text-sm font-bold tabular-nums",
               net >= 0 ? "text-primary" : "text-rose-400",
             )}
           >
@@ -146,14 +175,14 @@ export function CycleOverviewWidget({
           </p>
         </div>
 
-        <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
-          <p className="text-[11px] font-medium text-muted-foreground">
+        <div className="min-w-0 px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-white/65">
             Rasio Keluar
           </p>
           {spendRatio !== null ? (
             <p
               className={cn(
-                "mt-0.5 truncate text-[13px] font-bold tabular-nums",
+                "mt-0.5 truncate text-sm font-bold tabular-nums",
                 spendRatio > 100
                   ? "text-rose-400"
                   : spendRatio >= 85

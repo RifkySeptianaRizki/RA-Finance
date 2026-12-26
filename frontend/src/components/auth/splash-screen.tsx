@@ -77,8 +77,8 @@ export function SplashScreen() {
             }}
             className="relative z-10 flex flex-col items-center gap-4 will-change-[transform,opacity,filter]"
           >
-            <LogoMark className="h-20 w-20 drop-shadow-[0_0_40px_rgba(194,241,60,0.6)]" />
-            <span className="font-brand text-2xl tracking-wide text-[#C2F13C]">
+            <LogoMark className="h-20 w-20" />
+            <span className="font-brand text-2xl tracking-wide text-[#D1FE17]">
               Finance
             </span>
           </motion.div>
